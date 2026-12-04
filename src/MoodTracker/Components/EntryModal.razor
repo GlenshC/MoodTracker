@@ -4,7 +4,7 @@
 @if (Show)
 {
     <div class="modal-backdrop-custom" @onclick="Close" @onkeydown="HandleKeyDown" tabindex="-1">
-        <div class="modal-card card-soft" @onclick:stopPropagation="true">
+        <div class="modal-card card-soft" role="dialog" aria-modal="true" aria-label="Day entry" @onclick:stopPropagation="true">
             <div class="modal-header-row">
                 <div>
                     <h2 class="section-title mb-0">@DateLabel</h2>

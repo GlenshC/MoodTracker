@@ -40,6 +40,7 @@ h1 { font-size: 1.75rem; font-weight: 700; }
 
 /* Reminder / today */
 .reminder-banner { display:flex; justify-content:space-between; align-items:center; gap:1rem; background:#fbf6e8; border:1px solid #efe3b8; color:#6a5a1f; padding: 1rem 1.1rem; border-radius: var(--radius); margin-bottom: 1rem; flex-wrap:wrap; }
+.quick-log-header { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; }
 .today-card { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin-bottom: 1rem; }
 .today-card-left { display:flex; align-items:center; gap:.9rem; }
 .today-mood { width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.4rem; }

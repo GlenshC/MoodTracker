@@ -43,12 +43,35 @@ else
         {
             @if (_todayEntry == null)
             {
-                <div class="reminder-banner">
-                    <div>
-                        <strong>You haven't checked in today.</strong>
-                        <div class="small">A quick log takes under 30 seconds.</div>
+                <div class="card-soft quick-log mb-3">
+                    <div class="quick-log-header">
+                        <div>
+                            <strong>You haven't checked in today.</strong>
+                            <div class="muted small">Pick a mood and save — under 30 seconds.</div>
+                        </div>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="OpenToday">Full entry</button>
                     </div>
-                    <button class="btn btn-sm btn-dark" @onclick="OpenToday">Log now</button>
+                    <div class="mood-picker mt-3">
+                        @foreach (var m in MoodLevel.All)
+                        {
+                            var selected = _quickMood == m.Value;
+                            <button type="button" class="mood-btn @(selected ? "selected" : "")" style="--mood-color:@m.Color" @onclick="() => _quickMood = m.Value" aria-pressed="@selected">
+                                <span class="mood-emoji">@m.Emoji</span>
+                                <span class="mood-label">@m.Label</span>
+                            </button>
+                        }
+                    </div>
+                    @if (_activeMeds.Count > 0)
+                    {
+                        <label class="med-check-item mt-3 mb-0">
+                            <input type="checkbox" @bind="_quickAllMeds" />
+                            <span>Mark all active meds/supplements as taken (@_activeMeds.Count)</span>
+                        </label>
+                    }
+                    <div class="mt-3 d-flex gap-2 align-items-center">
+                        <button class="btn btn-primary" @onclick="QuickSaveAsync" disabled="@_quickSaving">@(_quickSaving ? "Saving..." : "Save today's check-in")</button>
+                        <span class="muted small">You can add a note/details later.</span>
+                    </div>
                 </div>
             }
             else
@@ -174,6 +197,11 @@ else
     private string _modalDate = TodayStr();
     private MoodEntry? _modalEntry;
 
+    // quick log
+    private int _quickMood = 3;
+    private bool _quickAllMeds;
+    private bool _quickSaving;
+
     // insights
     private int _currentStreak;
     private int _longestStreak;
@@ -271,13 +299,7 @@ else
         {
             var saved = await Data.UpsertEntryAsync(payload.entry, payload.medIds);
             if (saved == null) throw new InvalidOperationException("Save returned no data.");
-            _entriesByDate[saved.EntryDate] = saved;
-            // update year list
-            var idx = _entries.FindIndex(e => e.EntryDate == saved.EntryDate);
-            if (idx >= 0) _entries[idx] = saved; else _entries.Add(saved);
-            _entries = _entries.OrderBy(e => e.EntryDate).ToList();
-            if (saved.EntryDate == TodayStr()) _todayEntry = saved;
-            ComputeInsights();
+            ApplySavedEntry(saved);
             _modalOpen = false;
             _status = $"Saved entry for {saved.EntryDate}.";
         }
@@ -289,6 +311,48 @@ else
         {
             _saving = false;
         }
+    }
+
+    private async Task QuickSaveAsync()
+    {
+        _quickSaving = true;
+        _error = _status = null;
+        try
+        {
+            var entry = new MoodEntry { EntryDate = TodayStr(), Mood = _quickMood };
+            var medIds = _quickAllMeds ? _activeMeds.Select(m => m.Id).ToList() : new List<Guid>();
+            var saved = await Data.UpsertEntryAsync(entry, medIds);
+            if (saved == null) throw new InvalidOperationException("Save returned no data.");
+            ApplySavedEntry(saved);
+            _quickAllMeds = false;
+            _status = "Today's check-in saved.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _quickSaving = false;
+        }
+    }
+
+    private void ApplySavedEntry(MoodEntry saved)
+    {
+        _entriesByDate[saved.EntryDate] = saved;
+        var idx = _entries.FindIndex(e => e.EntryDate == saved.EntryDate);
+        if (idx >= 0) _entries[idx] = saved; else _entries.Add(saved);
+        _entries = _entries.OrderBy(e => e.EntryDate).ToList();
+        if (saved.EntryDate == TodayStr()) _todayEntry = saved;
+        if (!_allEntriesForInsights.Any(e => e.EntryDate == saved.EntryDate))
+            _allEntriesForInsights.Add(saved);
+        else
+        {
+            var i = _allEntriesForInsights.FindIndex(e => e.EntryDate == saved.EntryDate);
+            if (i >= 0) _allEntriesForInsights[i] = saved;
+        }
+        if (!_allEntryDates.Contains(saved.EntryDate)) _allEntryDates.Add(saved.EntryDate);
+        ComputeInsights();
     }
 
     private async Task TryReminderAsync()
