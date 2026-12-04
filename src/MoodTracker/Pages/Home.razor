@@ -3,6 +3,7 @@
 @inject MoodDataService Data
 @inject SupabaseOptions Options
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Dashboard - MoodTracker</PageTitle>
 
@@ -163,6 +164,7 @@ else
     private List<Med> _meds = [];
     private List<Med> _activeMeds = [];
     private List<MoodEntry> _entries = [];
+    private List<MoodEntry> _allEntriesForInsights = [];
     private Dictionary<string, MoodEntry> _entriesByDate = new();
     private MoodEntry? _todayEntry;
 
@@ -200,10 +202,26 @@ else
             _activeMeds = _meds.Where(m => m.Active).OrderBy(m => m.Name).ToList();
             _entries = await Data.GetEntriesAsync(_year);
             _entriesByDate = _entries.ToDictionary(e => e.EntryDate);
+
+            // Load adjacent year for streak continuity across year boundary.
+            _allEntriesForInsights = new List<MoodEntry>(_entries);
+            var prevYear = _year - 1;
+            if (prevYear >= DateTime.Today.Year - 5)
+            {
+                var prev = await Data.GetEntriesAsync(prevYear);
+                _allEntriesForInsights.AddRange(prev);
+            }
+            // Ensure today is present for insights/current-year view.
             _todayEntry = _entriesByDate.TryGetValue(TodayStr(), out var t) ? t : await Data.GetEntryByDateAsync(TodayStr());
-            if (_todayEntry != null && !_entriesByDate.ContainsKey(TodayStr()))
-                _entriesByDate[TodayStr()] = _todayEntry; // show on heatmap if viewing current year
+            if (_todayEntry != null)
+            {
+                if (!_entriesByDate.ContainsKey(TodayStr()) && _year == DateTime.Today.Year)
+                    _entriesByDate[TodayStr()] = _todayEntry;
+                if (!_allEntriesForInsights.Any(e => e.EntryDate == _todayEntry.EntryDate))
+                    _allEntriesForInsights.Add(_todayEntry);
+            }
             ComputeInsights();
+            await TryReminderAsync();
         }
         catch (Exception ex)
         {
@@ -266,11 +284,40 @@ else
         }
     }
 
+    private async Task TryReminderAsync()
+    {
+        try
+        {
+            if (_todayEntry != null) return;
+            var settings = await Data.GetSettingsAsync();
+            if (!settings.ReminderEnabled || string.IsNullOrWhiteSpace(settings.ReminderTimeLocal)) return;
+            if (!TimeOnly.TryParse(settings.ReminderTimeLocal, out var reminderTime)) return;
+            var now = TimeOnly.FromDateTime(DateTime.Now);
+            if (now < reminderTime) return;
+
+            var key = $"moodtracker.reminded.{TodayStr()}";
+            var already = await JS.InvokeAsync<string?>("moodApp.get", key);
+            if (already == "1") return;
+
+            var permission = await JS.InvokeAsync<string>("moodApp.getNotificationPermission");
+            if (permission != "granted") return;
+
+            var shown = await JS.InvokeAsync<bool>("moodApp.showNotification", "MoodTracker reminder", "You haven't checked in today. Take 30 seconds to log your mood.");
+            if (shown)
+                await JS.InvokeVoidAsync("moodApp.set", key, "1");
+        }
+        catch
+        {
+            // Best-effort reminder; ignore failures.
+        }
+    }
+
     private void ComputeInsights()
     {
-        // Streaks: based on all entries we know (current year + today). For robustness, use entriesByDate keys.
-        var dates = _entriesByDate.Keys
-            .Select(d => DateOnly.TryParse(d, out var dt) ? dt : (DateOnly?)null)
+        // Streaks: use loaded year + previous year (+ today) for boundary continuity.
+        var streakSource = _allEntriesForInsights.Count > 0 ? _allEntriesForInsights : _entries;
+        var dates = streakSource
+            .Select(e => DateOnly.TryParse(e.EntryDate, out var dt) ? dt : (DateOnly?)null)
             .Where(d => d.HasValue)
             .Select(d => d!.Value)
             .Distinct()
@@ -308,10 +355,12 @@ else
 
         // 30-day avg + trend
         var from = today.AddDays(-29);
-        var last30 = _entries
+        var last30 = _allEntriesForInsights
             .Select(e => (ok: DateOnly.TryParse(e.EntryDate, out var d), d, e))
             .Where(x => x.ok && x.d >= from && x.d <= today)
             .OrderBy(x => x.d)
+            .GroupBy(x => x.d) // guard against duplicates
+            .Select(g => g.Last())
             .ToList();
         _avg30d = last30.Count > 0 ? last30.Average(x => x.e.Mood) : null;
         _trend = last30.Select(x => (x.d.ToString("yyyy-MM-dd"), x.d.ToString("MM/dd"), x.e.Mood)).ToList();

@@ -3,6 +3,7 @@
 @inject MoodDataService Data
 @inject SupabaseOptions Options
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Meds - MoodTracker</PageTitle>
 
@@ -168,6 +169,8 @@ else
     private async Task ArchiveAsync(Med med)
     {
         _error = _status = null;
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Archive \"{med.Name}\"? It will be hidden from daily check-ins but kept in history.");
+        if (!confirmed) return;
         try
         {
             await Data.ArchiveMedAsync(med);
