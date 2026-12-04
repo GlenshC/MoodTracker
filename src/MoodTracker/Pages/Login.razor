@@ -1,0 +1,103 @@
+@page "/login"
+@inject SupabaseAuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Sign in - MoodTracker</PageTitle>
+
+<div class="auth-wrap">
+    <div class="auth-card card-soft">
+        <h1>@(_isSignUp ? "Create account" : "Welcome back")</h1>
+        <p class="muted">Track your mood and daily meds in one private place.</p>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(_info))
+        {
+            <div class="alert alert-success">@_info</div>
+        }
+
+        <EditForm Model="this" OnValidSubmit="SubmitAsync">
+            <label class="form-label">Email</label>
+            <InputText class="form-control mb-3" @bind-Value="Email" type="email" placeholder="you@example.com" />
+
+            <label class="form-label">Password</label>
+            <InputText class="form-control mb-3" @bind-Value="Password" type="password" placeholder="Password" />
+
+            <button class="btn btn-primary w-100" type="submit" disabled="@_busy">
+                @(_busy ? "Please wait..." : (_isSignUp ? "Create account" : "Sign in"))
+            </button>
+        </EditForm>
+
+        <div class="mt-3 text-center">
+            <button class="btn btn-link" @onclick="ToggleMode">
+                @(_isSignUp ? "Already have an account? Sign in" : "Need an account? Sign up")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string Email { get; set; } = string.Empty;
+    private string Password { get; set; } = string.Empty;
+    private bool _isSignUp;
+    private bool _busy;
+    private string? _error;
+    private string? _info;
+
+    protected override void OnInitialized()
+    {
+        if (Auth.IsAuthenticated)
+            Nav.NavigateTo("/");
+    }
+
+    private async Task SubmitAsync()
+    {
+        _error = _info = null;
+        if (string.IsNullOrWhiteSpace(Email) || string.IsNullOrWhiteSpace(Password))
+        {
+            _error = "Email and password are required.";
+            return;
+        }
+        if (Password.Length < 6)
+        {
+            _error = "Password must be at least 6 characters.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var (ok, err) = _isSignUp
+                ? await Auth.SignUpAsync(Email.Trim(), Password)
+                : await Auth.SignInAsync(Email.Trim(), Password);
+
+            if (ok)
+            {
+                Nav.NavigateTo("/");
+                return;
+            }
+
+            // For signup with email confirmation enabled, show info
+            if (_isSignUp && err != null && err.Contains("confirm", StringComparison.OrdinalIgnoreCase))
+                _info = err;
+            else
+                _error = err ?? "Authentication failed.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ToggleMode()
+    {
+        _isSignUp = !_isSignUp;
+        _error = _info = null;
+    }
+}

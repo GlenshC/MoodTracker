@@ -1,0 +1,352 @@
+﻿@page "/"
+@inject SupabaseAuthService Auth
+@inject MoodDataService Data
+@inject SupabaseOptions Options
+@inject NavigationManager Nav
+
+<PageTitle>Dashboard - MoodTracker</PageTitle>
+
+@if (!Auth.IsAuthenticated)
+{
+    <div class="card-soft">
+        <h1>MoodTracker</h1>
+        <p class="muted">Sign in to track your mood and daily meds.</p>
+        <a class="btn btn-primary" href="login">Sign in</a>
+    </div>
+}
+else
+{
+    <div class="dashboard">
+        <div class="page-header">
+            <div>
+                <h1 class="mb-1">Dashboard</h1>
+                <p class="muted mb-0">Your year at a glance. Local day: @TodayLabel</p>
+            </div>
+            <button class="btn btn-primary" @onclick="OpenToday">Check in today</button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(_status))
+        {
+            <div class="alert alert-success">@_status</div>
+        }
+
+        @if (_loading)
+        {
+            <div class="loading-state">Loading your data...</div>
+        }
+        else
+        {
+            @if (_todayEntry == null)
+            {
+                <div class="reminder-banner">
+                    <div>
+                        <strong>You haven't checked in today.</strong>
+                        <div class="small">A quick log takes under 30 seconds.</div>
+                    </div>
+                    <button class="btn btn-sm btn-dark" @onclick="OpenToday">Log now</button>
+                </div>
+            }
+            else
+            {
+                <div class="today-card card-soft">
+                    <div class="today-card-left">
+                        <div class="today-mood" style="background:@MoodLevel.ColorFor(_todayEntry.Mood)">
+                            @MoodLevel.Get(_todayEntry.Mood).Emoji
+                        </div>
+                        <div>
+                            <div class="fw-semibold">Today: @MoodLevel.Get(_todayEntry.Mood).Label</div>
+                            <div class="muted small">
+                                @(_todayEntry.MedIdsTaken.Count) med(s) logged
+                                @if (!string.IsNullOrWhiteSpace(_todayEntry.Note)) { <span> · has note</span> }
+                            </div>
+                        </div>
+                    </div>
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="OpenToday">Edit</button>
+                </div>
+            }
+
+            <div class="card-soft mt-3">
+                <Heatmap Year="_year" YearChanged="OnYearChanged" EntriesByDate="_entriesByDate" OnDaySelected="OpenDay" />
+            </div>
+
+            <div class="insights-grid mt-3">
+                <div class="stat-card card-soft">
+                    <div class="stat-label">Current streak</div>
+                    <div class="stat-value">@_currentStreak</div>
+                    <div class="muted small">day(s)</div>
+                </div>
+                <div class="stat-card card-soft">
+                    <div class="stat-label">Longest streak</div>
+                    <div class="stat-value">@_longestStreak</div>
+                    <div class="muted small">day(s)</div>
+                </div>
+                <div class="stat-card card-soft">
+                    <div class="stat-label">30-day mood avg</div>
+                    <div class="stat-value">@(_avg30d?.ToString("0.0") ?? "—")</div>
+                    <div class="muted small">@(_avg30d.HasValue ? MoodLevel.Get((int)Math.Round(_avg30d.Value)).Label : "No data")</div>
+                </div>
+                <div class="stat-card card-soft">
+                    <div class="stat-label">Med adherence (30d)</div>
+                    <div class="stat-value">@(_adherence30d.HasValue ? $"{_adherence30d:0}%" : "—")</div>
+                    <div class="muted small">@_adherenceDetail</div>
+                </div>
+            </div>
+
+            <div class="charts-grid mt-3">
+                <div class="card-soft">
+                    <h2 class="section-title">Mood trend (last 30 days)</h2>
+                    @if (_trend.Count == 0)
+                    {
+                        <p class="muted mb-0">No entries in the last 30 days yet.</p>
+                    }
+                    else
+                    {
+                        <div class="trend-chart">
+                            @foreach (var point in _trend)
+                            {
+                                var pct = (point.Mood / 5.0) * 100.0;
+                                <div class="trend-col" title="@point.Date: @MoodLevel.Get(point.Mood).Label">
+                                    <div class="trend-bar-wrap">
+                                        <div class="trend-bar" style="height:@pct.ToString("0")%; background:@MoodLevel.ColorFor(point.Mood)"></div>
+                                    </div>
+                                    <div class="trend-day">@point.ShortLabel</div>
+                                </div>
+                            }
+                        </div>
+                        <div class="muted small mt-2">Most common mood: <strong>@_mostCommonMood</strong> · Days logged this year: <strong>@_entriesByDate.Count</strong></div>
+                    }
+                </div>
+                <div class="card-soft">
+                    <h2 class="section-title">Adherence (last 30 days)</h2>
+                    @if (_activeMeds.Count == 0)
+                    {
+                        <p class="muted mb-0">No active meds to track. Add some on the <a href="meds">Meds</a> page.</p>
+                    }
+                    else
+                    {
+                        <div class="adherence-summary">
+                            <div class="adherence-big">@(_adherence30d.HasValue ? $"{_adherence30d:0}%" : "—")</div>
+                            <div class="muted">@_adherenceDetail</div>
+                            <div class="adherence-bar-bg mt-3">
+                                <div class="adherence-bar-fill" style="width:@((_adherence30d ?? 0).ToString("0"))%"></div>
+                            </div>
+                            <div class="muted small mt-3">Based on active daily meds and entries logged in the last 30 days.</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <EntryModal Show="_modalOpen"
+                Date="_modalDate"
+                Entry="_modalEntry"
+                ActiveMeds="_activeMeds"
+                Busy="_saving"
+                Error="_modalError"
+                OnClose="CloseModal"
+                OnSave="SaveEntryAsync" />
+}
+
+@code {
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error;
+    private string? _status;
+    private string? _modalError;
+    private int _year = DateTime.Today.Year;
+
+    private List<Med> _meds = [];
+    private List<Med> _activeMeds = [];
+    private List<MoodEntry> _entries = [];
+    private Dictionary<string, MoodEntry> _entriesByDate = new();
+    private MoodEntry? _todayEntry;
+
+    // modal
+    private bool _modalOpen;
+    private string _modalDate = TodayStr();
+    private MoodEntry? _modalEntry;
+
+    // insights
+    private int _currentStreak;
+    private int _longestStreak;
+    private double? _avg30d;
+    private double? _adherence30d;
+    private string _adherenceDetail = "No data";
+    private string _mostCommonMood = "—";
+    private List<(string Date, string ShortLabel, int Mood)> _trend = new();
+
+    private static string TodayStr() => DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    private string TodayLabel => DateTime.Today.ToString("dddd, MMM d, yyyy");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsAuthenticated) return;
+        if (!Options.IsConfigured) { _loading = false; return; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _meds = await Data.GetMedsAsync(activeOnly: false);
+            _activeMeds = _meds.Where(m => m.Active).OrderBy(m => m.Name).ToList();
+            _entries = await Data.GetEntriesAsync(_year);
+            _entriesByDate = _entries.ToDictionary(e => e.EntryDate);
+            _todayEntry = _entriesByDate.TryGetValue(TodayStr(), out var t) ? t : await Data.GetEntryByDateAsync(TodayStr());
+            if (_todayEntry != null && !_entriesByDate.ContainsKey(TodayStr()))
+                _entriesByDate[TodayStr()] = _todayEntry; // show on heatmap if viewing current year
+            ComputeInsights();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnYearChanged(int year)
+    {
+        _year = year;
+        await LoadAsync();
+    }
+
+    private void OpenToday() => OpenDay(TodayStr());
+
+    private void OpenDay(string date)
+    {
+        _modalDate = date;
+        _entriesByDate.TryGetValue(date, out _modalEntry);
+        _modalError = null;
+        _status = null;
+        _modalOpen = true;
+    }
+
+    private void CloseModal()
+    {
+        _modalOpen = false;
+        _modalError = null;
+    }
+
+    private async Task SaveEntryAsync((MoodEntry entry, List<Guid> medIds) payload)
+    {
+        _saving = true;
+        _modalError = null;
+        try
+        {
+            var saved = await Data.UpsertEntryAsync(payload.entry, payload.medIds);
+            if (saved == null) throw new InvalidOperationException("Save returned no data.");
+            _entriesByDate[saved.EntryDate] = saved;
+            // update year list
+            var idx = _entries.FindIndex(e => e.EntryDate == saved.EntryDate);
+            if (idx >= 0) _entries[idx] = saved; else _entries.Add(saved);
+            _entries = _entries.OrderBy(e => e.EntryDate).ToList();
+            if (saved.EntryDate == TodayStr()) _todayEntry = saved;
+            ComputeInsights();
+            _modalOpen = false;
+            _status = $"Saved entry for {saved.EntryDate}.";
+        }
+        catch (Exception ex)
+        {
+            _modalError = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void ComputeInsights()
+    {
+        // Streaks: based on all entries we know (current year + today). For robustness, use entriesByDate keys.
+        var dates = _entriesByDate.Keys
+            .Select(d => DateOnly.TryParse(d, out var dt) ? dt : (DateOnly?)null)
+            .Where(d => d.HasValue)
+            .Select(d => d!.Value)
+            .Distinct()
+            .OrderBy(d => d)
+            .ToList();
+
+        _longestStreak = 0;
+        var run = 0;
+        DateOnly? prev = null;
+        foreach (var d in dates)
+        {
+            if (prev.HasValue && d == prev.Value.AddDays(1)) run++;
+            else run = 1;
+            if (run > _longestStreak) _longestStreak = run;
+            prev = d;
+        }
+
+        // current streak counts back from today (or yesterday if today missing)
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var set = dates.ToHashSet();
+        _currentStreak = 0;
+        var cursor = today;
+        if (!set.Contains(cursor)) cursor = today.AddDays(-1);
+        while (set.Contains(cursor))
+        {
+            _currentStreak++;
+            cursor = cursor.AddDays(-1);
+        }
+        // if today not logged, only count if streak is from yesterday; spec says "days checked in" streak
+        if (!set.Contains(today) && _currentStreak > 0)
+        {
+            // keep it, but it's up to yesterday
+        }
+        if (!set.Contains(today) && !set.Contains(today.AddDays(-1))) _currentStreak = 0;
+
+        // 30-day avg + trend
+        var from = today.AddDays(-29);
+        var last30 = _entries
+            .Select(e => (ok: DateOnly.TryParse(e.EntryDate, out var d), d, e))
+            .Where(x => x.ok && x.d >= from && x.d <= today)
+            .OrderBy(x => x.d)
+            .ToList();
+        _avg30d = last30.Count > 0 ? last30.Average(x => x.e.Mood) : null;
+        _trend = last30.Select(x => (x.d.ToString("yyyy-MM-dd"), x.d.ToString("MM/dd"), x.e.Mood)).ToList();
+
+        // most common mood (year)
+        _mostCommonMood = _entries.Count == 0
+            ? "—"
+            : MoodLevel.Get(_entries.GroupBy(e => e.Mood).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key).Label;
+
+        // adherence 30d: for each day in last 30 days that has an entry, compare taken vs active meds count at time (approx: current active meds)
+        if (_activeMeds.Count == 0)
+        {
+            _adherence30d = null;
+            _adherenceDetail = "No active meds";
+        }
+        else
+        {
+            var activeIds = _activeMeds.Select(m => m.Id).ToHashSet();
+            var scheduled = 0;
+            var taken = 0;
+            foreach (var x in last30)
+            {
+                scheduled += activeIds.Count;
+                taken += x.e.MedIdsTaken.Count(id => activeIds.Contains(id));
+            }
+            if (scheduled == 0)
+            {
+                _adherence30d = null;
+                _adherenceDetail = "No entries in last 30 days";
+            }
+            else
+            {
+                _adherence30d = (double)taken / scheduled * 100.0;
+                _adherenceDetail = $"{taken}/{scheduled} doses logged";
+            }
+        }
+    }
+}

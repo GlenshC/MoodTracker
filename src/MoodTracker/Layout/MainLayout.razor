@@ -1,0 +1,48 @@
+﻿@inherits LayoutComponentBase
+@inject SupabaseAuthService Auth
+@inject SupabaseOptions Options
+@implements IDisposable
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+
+    <main>
+        <div class="top-row px-4">
+            <span class="app-tagline">Daily mood & meds, at a glance.</span>
+        </div>
+
+        <article class="content px-4 py-3">
+            @if (!_ready)
+            {
+                <div class="loading-state">Loading...</div>
+            }
+            else
+            {
+                @if (!Options.IsConfigured)
+                {
+                    <div class="alert alert-warning">
+                        Supabase is not configured. Set <code>Supabase:Url</code> and <code>Supabase:AnonKey</code> in <code>wwwroot/appsettings.json</code>.
+                    </div>
+                }
+                @Body
+            }
+        </article>
+    </main>
+</div>
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.RestoreAsync();
+        _ready = true;
+        Auth.OnChange += HandleAuthChanged;
+    }
+
+    private void HandleAuthChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Auth.OnChange -= HandleAuthChanged;
+}

@@ -1,0 +1,192 @@
+@page "/meds"
+@inject SupabaseAuthService Auth
+@inject MoodDataService Data
+@inject SupabaseOptions Options
+@inject NavigationManager Nav
+
+<PageTitle>Meds - MoodTracker</PageTitle>
+
+@if (!Auth.IsAuthenticated)
+{
+    <div class="card-soft"><p class="mb-2">Sign in to manage your meds.</p><a class="btn btn-primary" href="login">Sign in</a></div>
+}
+else
+{
+    <div class="page-header">
+        <div>
+            <h1 class="mb-1">Meds / supplements</h1>
+            <p class="muted mb-0">The daily checklist used on your check-in.</p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_status))
+    {
+        <div class="alert alert-success">@_status</div>
+    }
+
+    <div class="card-soft mb-3">
+        <h2 class="section-title">@(_editing == null ? "Add a med" : "Edit med")</h2>
+        <EditForm Model="this" OnValidSubmit="SaveAsync">
+            <div class="row g-2">
+                <div class="col-md-5">
+                    <label class="form-label">Name</label>
+                    <InputText class="form-control" @bind-Value="_name" placeholder="e.g. Vitamin D" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Dose <span class="muted">(optional)</span></label>
+                    <InputText class="form-control" @bind-Value="_dose" placeholder="e.g. 2000 IU" />
+                </div>
+                <div class="col-md-3 d-flex align-items-end gap-2">
+                    <button class="btn btn-primary" type="submit" disabled="@_busy">@(_busy ? "Saving..." : (_editing == null ? "Add" : "Save"))</button>
+                    @if (_editing != null)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelEdit">Cancel</button>
+                    }
+                </div>
+            </div>
+        </EditForm>
+    </div>
+
+    <div class="card-soft">
+        <h2 class="section-title">Your list</h2>
+        @if (_loading)
+        {
+            <p class="muted mb-0">Loading...</p>
+        }
+        else if (_meds.Count == 0)
+        {
+            <p class="muted mb-0">No meds yet. Add one above to start tracking.</p>
+        }
+        else
+        {
+            <div class="med-list">
+                @foreach (var med in _meds)
+                {
+                    <div class="med-row @(med.Active ? "" : "is-archived")">
+                        <div>
+                            <div class="fw-semibold">
+                                @med.Name
+                                @if (!med.Active) { <span class="badge text-bg-secondary ms-2">Archived</span> }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(med.Dose))
+                            {
+                                <div class="muted small">@med.Dose</div>
+                            }
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => Edit(med)">Edit</button>
+                            @if (med.Active)
+                            {
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => ArchiveAsync(med)">Archive</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm btn-outline-success" @onclick="() => RestoreAsync(med)">Restore</button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<Med> _meds = [];
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _status;
+    private string _name = string.Empty;
+    private string? _dose;
+    private Med? _editing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsAuthenticated) return;
+        if (!Options.IsConfigured) { _loading = false; return; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _meds = (await Data.GetMedsAsync(activeOnly: false))
+                .OrderByDescending(m => m.Active).ThenBy(m => m.Name).ToList();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = _status = null;
+        if (string.IsNullOrWhiteSpace(_name))
+        {
+            _error = "Name is required.";
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var med = _editing ?? new Med();
+            med.Name = _name.Trim();
+            med.Dose = string.IsNullOrWhiteSpace(_dose) ? null : _dose.Trim();
+            await Data.SaveMedAsync(med);
+            _status = _editing == null ? "Med added." : "Med updated.";
+            _name = string.Empty;
+            _dose = null;
+            _editing = null;
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void Edit(Med med)
+    {
+        _editing = med;
+        _name = med.Name;
+        _dose = med.Dose;
+        _status = _error = null;
+    }
+
+    private void CancelEdit()
+    {
+        _editing = null;
+        _name = string.Empty;
+        _dose = null;
+    }
+
+    private async Task ArchiveAsync(Med med)
+    {
+        _error = _status = null;
+        try
+        {
+            await Data.ArchiveMedAsync(med);
+            _status = $"Archived {med.Name}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task RestoreAsync(Med med)
+    {
+        _error = _status = null;
+        try
+        {
+            med.Active = true;
+            await Data.SaveMedAsync(med);
+            _status = $"Restored {med.Name}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

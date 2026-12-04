@@ -1,0 +1,150 @@
+@page "/settings"
+@inject SupabaseAuthService Auth
+@inject MoodDataService Data
+@inject SupabaseOptions Options
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Settings - MoodTracker</PageTitle>
+
+@if (!Auth.IsAuthenticated)
+{
+    <div class="card-soft"><p class="mb-2">Sign in to manage settings.</p><a class="btn btn-primary" href="login">Sign in</a></div>
+}
+else
+{
+    <div class="page-header">
+        <div>
+            <h1 class="mb-1">Settings</h1>
+            <p class="muted mb-0">Reminders, backup, and account.</p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_status))
+    {
+        <div class="alert alert-success">@_status</div>
+    }
+
+    <div class="card-soft mb-3">
+        <h2 class="section-title">Daily reminder</h2>
+        <p class="muted small">The in-app banner always shows when today is missing. Browser notifications are best-effort and only work while the app is open and permission is granted.</p>
+
+        @if (_loading)
+        {
+            <p class="muted mb-0">Loading...</p>
+        }
+        else
+        {
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="reminderEnabled" @bind="_settings.ReminderEnabled" />
+                <label class="form-check-label" for="reminderEnabled">Enable daily reminder</label>
+            </div>
+
+            <div class="mb-3" style="max-width: 220px;">
+                <label class="form-label">Reminder time (local)</label>
+                <input class="form-control" type="time" @bind="_reminderTime" />
+            </div>
+
+            <div class="mb-3">
+                <div class="muted small">Browser notification permission: <strong>@_permission</strong></div>
+                <button class="btn btn-outline-secondary btn-sm mt-2" @onclick="RequestPermissionAsync">Request permission</button>
+            </div>
+
+            <button class="btn btn-primary" @onclick="SaveAsync" disabled="@_busy">@(_busy ? "Saving..." : "Save settings")</button>
+        }
+    </div>
+
+    <div class="card-soft mb-3">
+        <h2 class="section-title">Export data</h2>
+        <p class="muted small">Download your meds and entries as JSON for backup.</p>
+        <button class="btn btn-outline-secondary" @onclick="ExportAsync" disabled="@_busy">Export JSON</button>
+    </div>
+
+    <div class="card-soft">
+        <h2 class="section-title">Account</h2>
+        <p class="muted small mb-2">Signed in as <strong>@Auth.Email</strong></p>
+        <button class="btn btn-outline-danger" @onclick="SignOutAsync">Sign out</button>
+    </div>
+}
+
+@code {
+    private UserSettings _settings = new();
+    private TimeOnly? _reminderTime;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _status;
+    private string _permission = "unknown";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsAuthenticated) return;
+        if (!Options.IsConfigured) { _loading = false; return; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _settings = await Data.GetSettingsAsync();
+            if (TimeOnly.TryParse(_settings.ReminderTimeLocal, out var t))
+                _reminderTime = t;
+            else
+                _reminderTime = new TimeOnly(20, 0);
+            _permission = await JS.InvokeAsync<string>("moodApp.getNotificationPermission");
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true; _error = _status = null;
+        try
+        {
+            _settings.ReminderTimeLocal = _reminderTime?.ToString("HH:mm");
+            await Data.SaveSettingsAsync(_settings);
+            _status = "Settings saved.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task RequestPermissionAsync()
+    {
+        try
+        {
+            _permission = await JS.InvokeAsync<string>("moodApp.requestNotificationPermission");
+            _status = $"Notification permission: {_permission}.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ExportAsync()
+    {
+        _busy = true; _error = _status = null;
+        try
+        {
+            var payload = await Data.ExportAsync();
+            var json = System.Text.Json.JsonSerializer.Serialize(payload, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            var name = $"moodtracker-export-{DateTime.Now:yyyyMMdd-HHmm}.json";
+            await JS.InvokeVoidAsync("moodApp.downloadText", name, json);
+            _status = "Export downloaded.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task SignOutAsync()
+    {
+        await Auth.SignOutAsync();
+        Nav.NavigateTo("login");
+    }
+}
