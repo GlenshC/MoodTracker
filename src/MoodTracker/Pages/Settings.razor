@@ -1,4 +1,5 @@
 @page "/settings"
+@using System.IO
 @inject SupabaseAuthService Auth
 @inject MoodDataService Data
 @inject SupabaseOptions Options
@@ -62,6 +63,13 @@ else
         <h2 class="section-title">Export data</h2>
         <p class="muted small">Download your meds and entries as JSON for backup.</p>
         <button class="btn btn-outline-secondary" @onclick="ExportAsync" disabled="@_busy">Export JSON</button>
+    </div>
+
+    <div class="card-soft mb-3">
+        <h2 class="section-title">Import data</h2>
+        <p class="muted small">Import a previously exported JSON file. Entries merge by date; meds merge by ID.</p>
+        <InputFile OnChange="ImportAsync" accept=".json,application/json" />
+        <div class="muted small mt-2">Use a file exported by this app.</div>
     </div>
 
     <div class="card-soft">
@@ -137,6 +145,23 @@ else
             var name = $"moodtracker-export-{DateTime.Now:yyyyMMdd-HHmm}.json";
             await JS.InvokeVoidAsync("moodApp.downloadText", name, json);
             _status = "Export downloaded.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task ImportAsync(InputFileChangeEventArgs e)
+    {
+        _busy = true; _error = _status = null;
+        try
+        {
+            var file = e.File;
+            if (file == null) return;
+            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+            using var reader = new StreamReader(stream);
+            var json = await reader.ReadToEndAsync();
+            var (meds, entries) = await Data.ImportAsync(json);
+            _status = $"Import complete: {meds} med(s), {entries} entry/entries merged.";
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }

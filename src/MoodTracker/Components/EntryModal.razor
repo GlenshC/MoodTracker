@@ -1,15 +1,16 @@
 @using MoodTracker.Models
+@inject IJSRuntime JS
 
 @if (Show)
 {
-    <div class="modal-backdrop-custom" @onclick="Close">
+    <div class="modal-backdrop-custom" @onclick="Close" @onkeydown="HandleKeyDown" tabindex="-1">
         <div class="modal-card card-soft" @onclick:stopPropagation="true">
             <div class="modal-header-row">
                 <div>
                     <h2 class="section-title mb-0">@DateLabel</h2>
                     <p class="muted small mb-0">How was your day?</p>
                 </div>
-                <button class="btn btn-sm btn-outline-secondary" @onclick="Close" aria-label="Close">Close</button>
+                <button id="entry-modal-close" class="btn btn-sm btn-outline-secondary" @onclick="Close" aria-label="Close">Close</button>
             </div>
 
             @if (!string.IsNullOrWhiteSpace(Error))
@@ -42,7 +43,13 @@
             </div>
 
             <div class="mb-3">
-                <label class="form-label fw-semibold">Meds / supplements taken</label>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                    <label class="form-label fw-semibold mb-0">Meds / supplements taken</label>
+                    @if (ActiveMeds.Count > 0)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="MarkAllMedsTaken">Mark all taken</button>
+                    }
+                </div>
                 @if (ActiveMeds.Count == 0)
                 {
                     <p class="muted small mb-0">No active meds yet. Add them on the <a href="meds">Meds</a> page.</p>
@@ -93,6 +100,8 @@
         ? d.ToDateTime(TimeOnly.MinValue).ToString("dddd, MMMM d, yyyy")
         : Date;
 
+    private bool _wasShown;
+
     protected override void OnParametersSet()
     {
         var key = $"{Show}:{Date}:{Entry?.Id}:{Entry?.UpdatedAt}";
@@ -105,11 +114,29 @@
         _selectedMedIds = Entry?.MedIdsTaken?.ToHashSet() ?? new HashSet<Guid>();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Show && !_wasShown)
+        {
+            _wasShown = true;
+            try { await JS.InvokeVoidAsync("moodApp.focusById", "entry-modal-close"); } catch { }
+        }
+        else if (!Show)
+        {
+            _wasShown = false;
+        }
+    }
+
     private void ToggleMed(Guid medId, ChangeEventArgs e)
     {
         var isChecked = e.Value is bool b && b;
         if (isChecked) _selectedMedIds.Add(medId);
         else _selectedMedIds.Remove(medId);
+    }
+
+    private void MarkAllMedsTaken()
+    {
+        _selectedMedIds = ActiveMeds.Select(m => m.Id).ToHashSet();
     }
 
     private async Task Save()
@@ -119,6 +146,12 @@
         entry.Mood = _mood;
         entry.Note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim();
         await OnSave.InvokeAsync((entry, _selectedMedIds.ToList()));
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+            await Close();
     }
 
     private async Task Close() => await OnClose.InvokeAsync();

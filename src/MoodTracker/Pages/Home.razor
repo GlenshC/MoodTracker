@@ -165,6 +165,7 @@ else
     private List<Med> _activeMeds = [];
     private List<MoodEntry> _entries = [];
     private List<MoodEntry> _allEntriesForInsights = [];
+    private List<string> _allEntryDates = [];
     private Dictionary<string, MoodEntry> _entriesByDate = new();
     private MoodEntry? _todayEntry;
 
@@ -203,7 +204,7 @@ else
             _entries = await Data.GetEntriesAsync(_year);
             _entriesByDate = _entries.ToDictionary(e => e.EntryDate);
 
-            // Load adjacent year for streak continuity across year boundary.
+            // Load adjacent year for 30-day continuity.
             _allEntriesForInsights = new List<MoodEntry>(_entries);
             var prevYear = _year - 1;
             if (prevYear >= DateTime.Today.Year - 5)
@@ -220,6 +221,12 @@ else
                 if (!_allEntriesForInsights.Any(e => e.EntryDate == _todayEntry.EntryDate))
                     _allEntriesForInsights.Add(_todayEntry);
             }
+
+            // All-time dates for accurate streaks.
+            _allEntryDates = await Data.GetAllEntryDatesAsync();
+            if (_todayEntry != null && !_allEntryDates.Contains(_todayEntry.EntryDate))
+                _allEntryDates.Add(_todayEntry.EntryDate);
+
             ComputeInsights();
             await TryReminderAsync();
         }
@@ -314,10 +321,13 @@ else
 
     private void ComputeInsights()
     {
-        // Streaks: use loaded year + previous year (+ today) for boundary continuity.
-        var streakSource = _allEntriesForInsights.Count > 0 ? _allEntriesForInsights : _entries;
-        var dates = streakSource
-            .Select(e => DateOnly.TryParse(e.EntryDate, out var dt) ? dt : (DateOnly?)null)
+        // Streaks: prefer all-time entry dates (lightweight query) for accuracy.
+        var dateStrings = _allEntryDates.Count > 0
+            ? _allEntryDates
+            : (_allEntriesForInsights.Count > 0 ? _allEntriesForInsights : _entries).Select(e => e.EntryDate);
+
+        var dates = dateStrings
+            .Select(d => DateOnly.TryParse(d, out var dt) ? dt : (DateOnly?)null)
             .Where(d => d.HasValue)
             .Select(d => d!.Value)
             .Distinct()

@@ -52,6 +52,18 @@ public class MoodDataService
     }
 
     // ---------- Entries ----------
+    public async Task<List<string>> GetAllEntryDatesAsync()
+    {
+        using var req = _auth.CreateRequest(HttpMethod.Get,
+            $"/rest/v1/entries?user_id=eq.{Uid}&select=entry_date&order=entry_date.asc");
+        var rows = await SendAsync<List<Dictionary<string, string>>>(req) ?? [];
+        return rows.Select(r => r.TryGetValue("entry_date", out var d) ? d : null)
+                   .Where(d => !string.IsNullOrWhiteSpace(d))
+                   .Select(d => d!)
+                   .Distinct()
+                   .ToList();
+    }
+
     public async Task<List<MoodEntry>> GetEntriesAsync(int year)
     {
         var start = $"{year}-01-01";
@@ -139,17 +151,90 @@ public class MoodDataService
         return list?.FirstOrDefault() ?? settings;
     }
 
-    // ---------- Export ----------
+    // ---------- Export / Import ----------
     public async Task<object> ExportAsync()
     {
         var meds = await GetMedsAsync(activeOnly: false);
-        // export all entries (all years) by paging simply by year range; for v1 just fetch recent 10 years
+        // export recent years (simple v1)
         var all = new List<MoodEntry>();
         var year = DateTime.Today.Year;
         for (int y = year - 5; y <= year; y++)
             all.AddRange(await GetEntriesAsync(y));
         var settings = await GetSettingsAsync();
         return new { exportedAt = DateTimeOffset.UtcNow, settings, meds, entries = all };
+    }
+
+    public async Task<(int meds, int entries)> ImportAsync(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("Import file must be a JSON object.");
+
+        var medsImported = 0;
+        var entriesImported = 0;
+
+        if (root.TryGetProperty("meds", out var medsEl) && medsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in medsEl.EnumerateArray())
+            {
+                var med = item.Deserialize<Med>(_json);
+                if (med == null || string.IsNullOrWhiteSpace(med.Name)) continue;
+                med.UserId = Uid;
+                if (med.Id == Guid.Empty) med.Id = Guid.NewGuid();
+                med.CreatedAt ??= DateTimeOffset.UtcNow;
+                med.UpdatedAt = DateTimeOffset.UtcNow;
+                using var req = _auth.CreateRequest(HttpMethod.Post, "/rest/v1/meds?on_conflict=id");
+                req.Headers.TryAddWithoutValidation("Prefer", "resolution=merge-duplicates,return=minimal");
+                req.Content = JsonContent.Create(new[] { med }, options: _json);
+                var res = await _http.SendAsync(req);
+                if (res.IsSuccessStatusCode) medsImported++;
+            }
+        }
+
+        if (root.TryGetProperty("entries", out var entriesEl) && entriesEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in entriesEl.EnumerateArray())
+            {
+                var entry = item.Deserialize<MoodEntry>(_json);
+                if (entry == null || string.IsNullOrWhiteSpace(entry.EntryDate)) continue;
+                if (entry.Mood < 1 || entry.Mood > 5) continue;
+                entry.UserId = Uid;
+                if (entry.Id == Guid.Empty) entry.Id = Guid.NewGuid();
+                entry.CreatedAt ??= DateTimeOffset.UtcNow;
+                entry.UpdatedAt = DateTimeOffset.UtcNow;
+                if (string.IsNullOrWhiteSpace(entry.Note)) entry.Note = null;
+
+                using var req = _auth.CreateRequest(HttpMethod.Post, "/rest/v1/entries?on_conflict=user_id,entry_date");
+                req.Headers.TryAddWithoutValidation("Prefer", "resolution=merge-duplicates,return=representation");
+                req.Content = JsonContent.Create(new[] { entry }, options: _json);
+                var saved = await SendAsync<List<MoodEntry>>(req);
+                var savedEntry = saved?.FirstOrDefault();
+                if (savedEntry == null) continue;
+                entriesImported++;
+
+                // Restore med links if present
+                if (item.TryGetProperty("medIdsTaken", out var medIdsEl) && medIdsEl.ValueKind == JsonValueKind.Array)
+                {
+                    var medIds = medIdsEl.EnumerateArray()
+                        .Select(x => Guid.TryParse(x.GetString(), out var g) ? g : (Guid?)null)
+                        .Where(g => g.HasValue).Select(g => g!.Value).Distinct().ToList();
+
+                    using var del = _auth.CreateRequest(HttpMethod.Delete, $"/rest/v1/entry_meds?user_id=eq.{Uid}&entry_id=eq.{savedEntry.Id}");
+                    await _http.SendAsync(del);
+                    if (medIds.Count > 0)
+                    {
+                        var links = medIds.Select(mid => new EntryMed { EntryId = savedEntry.Id, MedId = mid, UserId = Uid }).ToList();
+                        using var ireq = _auth.CreateRequest(HttpMethod.Post, "/rest/v1/entry_meds");
+                        ireq.Headers.TryAddWithoutValidation("Prefer", "return=minimal");
+                        ireq.Content = JsonContent.Create(links, options: _json);
+                        await _http.SendAsync(ireq);
+                    }
+                }
+            }
+        }
+
+        return (medsImported, entriesImported);
     }
 
     private async Task<T?> SendAsync<T>(HttpRequestMessage req)
