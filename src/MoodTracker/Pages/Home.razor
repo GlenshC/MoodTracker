@@ -169,6 +169,10 @@ else
                 <Heatmap Year="_year" YearChanged="OnYearChanged" EntriesByDate="_entriesByDate" OnDaySelected="OpenDay" />
             </div>
 
+            <div class="card-soft">
+                <MonthCalendar Year="_calYear" Month="_calMonth" MonthChanged="OnMonthChanged" EntriesByDate="_entriesByDate" OnDaySelected="OpenDay" />
+            </div>
+
             <div class="insights-grid">
                 <div class="stat-card card-soft">
                     <div class="stat-label">Current streak</div>
@@ -336,6 +340,8 @@ else
     private string? _status;
     private string? _modalError;
     private int _year = DateTime.Today.Year;
+    private int _calYear = DateTime.Today.Year;
+    private int _calMonth = DateTime.Today.Month;
 
     private List<Med> _meds = [];
     private List<Med> _activeMeds = [];
@@ -450,7 +456,24 @@ else
         finally { _loading = false; }
     }
 
-    private async Task OnYearChanged(int year) { _year = year; await LoadAsync(); }
+    private async Task OnYearChanged(int year)
+    {
+        _year = year;
+        _calYear = year;
+        await LoadAsync();
+    }
+
+    private async Task OnMonthChanged((int Year, int Month) value)
+    {
+        _calYear = value.Year;
+        _calMonth = value.Month;
+        if (_year != value.Year)
+        {
+            _year = value.Year;
+            await LoadAsync();
+        }
+        StateHasChanged();
+    }
     private void OpenToday() => OpenDay(TodayStr());
     private void OpenDay(string date)
     {

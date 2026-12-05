@@ -65,6 +65,10 @@ else
         </div>
 
         <div class="card-soft">
+            <MonthCalendar Year="_calYear" Month="_calMonth" MonthChanged="OnCalendarMonthChanged" EntriesByDate="_entriesByDate" OnDaySelected="OpenEntry" />
+        </div>
+
+        <div class="card-soft">
             @if (_loading)
             {
                 <div class="loading-state">Loading history...</div>
@@ -85,7 +89,7 @@ else
                                 <div class="entry-main">
                                     <div class="entry-mood-dot" style="background:@MoodLevel.ColorFor(entry.Mood)">@MoodLevel.Get(entry.Mood).Emoji</div>
                                     <div style="min-width:0;">
-                                        <div class="entry-title">@FormatDate(entry.EntryDate) � @MoodLevel.Get(entry.Mood).Label</div>
+                                        <div class="entry-title">@FormatDate(entry.EntryDate) - @MoodLevel.Get(entry.Mood).Label</div>
                                         @if (!string.IsNullOrWhiteSpace(entry.Note))
                                         {
                                             <div class="entry-note">@entry.Note</div>
@@ -103,6 +107,11 @@ else
                             </div>
                         }
                     }
+                </div>
+                <div class="d-flex justify-content-between align-items-center gap-2 mt-3 flex-wrap">
+                    <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="PrevMonth">Load previous month</button>
+                    <span class="muted small">@_monthValue</span>
+                    <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="NextMonth" disabled="@IsCurrentMonth">Next month</button>
                 </div>
             }
         </div>
@@ -130,11 +139,14 @@ else
     private string _tagFilter = "";
     private string _noteFilter = "all";
     private List<MoodEntry> _entries = [];
+    private Dictionary<string, MoodEntry> _entriesByDate = new();
     private List<Tag> _tags = [];
     private List<Med> _activeMeds = [];
     private bool _modalOpen;
     private string _modalDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
     private MoodEntry? _modalEntry;
+    private int _calYear = DateTime.Today.Year;
+    private int _calMonth = DateTime.Today.Month;
 
     private List<MoodEntry> FilteredEntries => _entries.Where(e =>
         (_moodFilter == 0 || e.Mood == _moodFilter) &&
@@ -174,9 +186,12 @@ else
     private async Task LoadMonthAsync()
     {
         if (!DateTime.TryParse(_monthValue + "-01", out var month)) month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        _calYear = month.Year;
+        _calMonth = month.Month;
         var start = new DateOnly(month.Year, month.Month, 1);
         var end = start.AddMonths(1).AddDays(-1);
         _entries = await Data.GetEntriesByRangeAsync(start.ToString("yyyy-MM-dd"), end.ToString("yyyy-MM-dd"));
+        _entriesByDate = _entries.ToDictionary(e => e.EntryDate);
     }
 
     private async Task OnMonthChanged(ChangeEventArgs e)
@@ -193,6 +208,16 @@ else
     {
         if (!DateTime.TryParse(_monthValue + "-01", out var month)) month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         month = month.AddMonths(delta);
+        var now = DateTime.Today;
+        if (month > new DateTime(now.Year, now.Month, 1)) return;
+        _monthValue = month.ToString("yyyy-MM");
+        _loading = true;
+        try { await LoadMonthAsync(); } catch (Exception ex) { _error = ex.Message; } finally { _loading = false; }
+    }
+
+    private async Task OnCalendarMonthChanged((int Year, int Month) value)
+    {
+        var month = new DateTime(value.Year, value.Month, 1);
         var now = DateTime.Today;
         if (month > new DateTime(now.Year, now.Month, 1)) return;
         _monthValue = month.ToString("yyyy-MM");
@@ -218,6 +243,7 @@ else
             if (saved == null) throw new InvalidOperationException("Save returned no data.");
             var idx = _entries.FindIndex(e => e.EntryDate == saved.EntryDate);
             if (idx >= 0) _entries[idx] = saved; else _entries.Add(saved);
+            _entriesByDate[saved.EntryDate] = saved;
             _modalOpen = false;
             _status = $"Saved entry for {FormatDate(saved.EntryDate)}.";
         }

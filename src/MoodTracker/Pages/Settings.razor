@@ -117,6 +117,32 @@ else
             }
         </div>
 
+        <div class="card-soft">
+            <h2 class="section-title">Context tags</h2>
+            <p class="muted small">Choose which tags appear in check-ins. Default tags can be turned off (they stay saved for history).</p>
+            @if (_tags.Count == 0)
+            {
+                <p class="muted small mb-0">No tags loaded yet. They will appear after your first check-in.</p>
+            }
+            else
+            {
+                <div class="med-list">
+                    @foreach (var tag in _tags.OrderByDescending(t => t.IsDefault).ThenBy(t => t.Name))
+                    {
+                        <div class="med-row">
+                            <div>
+                                <div class="fw-semibold">@tag.Name @if (tag.IsDefault) { <span class="pill">Default</span> }</div>
+                                <div class="muted small">@(tag.Active ? "Shown in check-ins" : "Hidden from check-ins")</div>
+                            </div>
+                            <button class="btn btn-sm @(tag.Active ? "btn-outline-secondary" : "btn-outline-success")" @onclick="() => ToggleTagAsync(tag)" disabled="@_busy">
+                                @(tag.Active ? "Hide" : "Show")
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
         <div class="card-soft danger-zone">
             <h2 class="section-title">Delete my data</h2>
             <p class="muted small">This deletes your MoodTracker entries, meds, tags, and settings from this Supabase account. It does not delete your Supabase Auth account. Type <strong>DELETE</strong> to confirm.</p>
@@ -151,6 +177,7 @@ else
     private string _deleteConfirm = "";
     private ImportPreview? _importPreview;
     private string? _pendingImportJson;
+    private List<Tag> _tags = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -168,6 +195,7 @@ else
             _eveningReminderTime = TimeOnly.TryParse(_settings.ReminderTimeEvening, out var te) ? te : null;
             _permission = await JS.InvokeAsync<string>("moodApp.getNotificationPermission");
             _lastReminded = await FindLastRemindedAsync();
+            try { await Data.EnsureDefaultTagsAsync(); _tags = await Data.GetTagsAsync(activeOnly: false); } catch { _tags = []; }
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _loading = false; }
@@ -297,6 +325,20 @@ else
             _eveningReminderTime = null;
             _lastReminded = "None";
             _status = "All your MoodTracker data was deleted from this account.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task ToggleTagAsync(Tag tag)
+    {
+        _busy = true; _error = _status = null;
+        try
+        {
+            tag.Active = !tag.Active;
+            await Data.SaveTagAsync(tag);
+            _tags = await Data.GetTagsAsync(activeOnly: false);
+            _status = tag.Active ? $"{tag.Name} tag is now shown in check-ins." : $"{tag.Name} tag hidden from check-ins.";
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }

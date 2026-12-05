@@ -63,3 +63,38 @@ window.moodApp = {
         } catch { /* offline support is best-effort */ }
     }
 };
+
+// Simple focus trap for modal/dialog
+window.moodApp._trap = null;
+window.moodApp.trapFocus = (containerSelector) => {
+    const container = document.querySelector(containerSelector);
+    if (!container) return;
+    const selector = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+    const handler = (e) => {
+        if (e.key !== 'Tab') return;
+        const nodes = Array.from(container.querySelectorAll(selector)).filter(el => !el.disabled && el.offsetParent !== null);
+        if (nodes.length === 0) return;
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.moodApp._trap = { container, handler };
+    container.addEventListener('keydown', handler);
+};
+window.moodApp.releaseFocusTrap = (containerSelector) => {
+    if (!window.moodApp._trap) return;
+    try { window.moodApp._trap.container.removeEventListener('keydown', window.moodApp._trap.handler); } catch { }
+    window.moodApp._trap = null;
+};
+
+window.moodApp.initOfflineBanner = () => {
+    const el = () => document.getElementById('offline-banner');
+    const update = () => { const b = el(); if (b) b.style.display = navigator.onLine ? 'none' : 'block'; };
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    document.addEventListener('DOMContentLoaded', update);
+    setTimeout(update, 0);
+    setTimeout(update, 1500);
+    setTimeout(update, 4000);
+};
