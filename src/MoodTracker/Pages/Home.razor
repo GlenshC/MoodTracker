@@ -107,7 +107,7 @@ else
                     <div class="quick-log-header">
                         <div>
                             <strong>You haven't checked in today.</strong>
-                            <div class="muted small">Pick a mood and save � under 30 seconds.</div>
+                            <div class="muted small">Pick a mood and save in under 30 seconds.</div>
                         </div>
                         <button class="btn btn-sm btn-outline-secondary" @onclick="OpenToday">Full entry</button>
                     </div>
@@ -148,8 +148,8 @@ else
                             <div class="fw-semibold">Today: @MoodLevel.Get(_todayEntry.Mood).Label</div>
                             <div class="meta-line">
                                 <span>@_todayEntry.MedIdsTaken.Count med(s) logged</span>
-                                @if (_todayEntry.TagIds.Count > 0) { <span>� @_todayEntry.TagIds.Count tag(s)</span> }
-                                @if (!string.IsNullOrWhiteSpace(_todayEntry.Note)) { <span>� has note</span> }
+                                @if (_todayEntry.TagIds.Count > 0) { <span> ·  @_todayEntry.TagIds.Count tag(s)</span> }
+                                @if (!string.IsNullOrWhiteSpace(_todayEntry.Note)) { <span> ·  has note</span> }
                             </div>
                             @if (_todayEntry.TagIds.Count > 0)
                             {
@@ -222,7 +222,7 @@ else
                                 </div>
                             }
                         </div>
-                        <div class="muted small mt-2">Most common mood this year: <strong>@_mostCommonMood</strong> � Check-ins this month: <strong>@_checkinsThisMonth</strong></div>
+                        <div class="muted small mt-2">Most common mood this year: <strong>@_mostCommonMood</strong> · Check-ins this month: <strong>@_checkinsThisMonth</strong></div>
                     }
                 </div>
                 <div class="card-soft">
@@ -295,7 +295,7 @@ else
                                 <div class="entry-main">
                                     <div class="entry-mood-dot" style="background:@MoodLevel.ColorFor(entry.Mood)">@MoodLevel.Get(entry.Mood).Emoji</div>
                                     <div style="min-width:0;">
-                                        <div class="entry-title">@FormatDate(entry.EntryDate) � @MoodLevel.Get(entry.Mood).Label</div>
+                                        <div class="entry-title">@FormatDate(entry.EntryDate) · @MoodLevel.Get(entry.Mood).Label</div>
                                         @if (!string.IsNullOrWhiteSpace(entry.Note))
                                         {
                                             <div class="entry-note">@entry.Note</div>

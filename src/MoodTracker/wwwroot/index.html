@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f7f8f6" />
+    <meta name="theme-color" content="#FAF8F4" />
     <title>MoodTracker</title>
     <base href="/" />
     <link rel="preload" id="webassembly" />
@@ -23,6 +23,8 @@
                 var dark = t === 'dark' || (t === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
                 document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
                 document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', dark ? '#161B19' : '#FAF8F4');
             } catch { }
         })();
     </script>
@@ -31,17 +33,23 @@
 
 <body>
     <div id="app">
-        <svg class="loading-progress">
-            <circle r="40%" cx="50%" cy="50%" />
-            <circle r="40%" cx="50%" cy="50%" />
-        </svg>
-        <div class="loading-progress-text"></div>
+        <div class="app-loader" aria-label="Loading MoodTracker" role="status">
+            <div class="app-loader-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 20c4.5 0 8-3.2 8-7.5 0-5-3.5-8.5-8-10-4.5 1.5-8 5-8 10 0 4.3 3.5 7.5 8 7.5Z"/>
+                    <path d="M12 20V9"/>
+                </svg>
+            </div>
+            <div class="app-loader-wordmark">MoodTracker</div>
+            <div class="app-loader-text">A calm daily check-in</div>
+            <div class="app-loader-bar" aria-hidden="true"><span class="app-loader-bar-fill"></span></div>
+        </div>
     </div>
 
     <div id="blazor-error-ui">
         An unhandled error has occurred.
         <a href="." class="reload">Reload</a>
-        <span class="dismiss">??</span>
+        <span class="dismiss">🗙</span>
     </div>
     <script src="js/app.js"></script>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>

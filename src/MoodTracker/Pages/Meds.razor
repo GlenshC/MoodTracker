@@ -81,7 +81,7 @@ else
                                 <div class="fw-semibold">@med.Name</div>
                                 <div class="muted small">
                                     @FormatMedMeta(med)
-                                    <span> · taken @GetTakenCount(med.Id) day(s) in last 30</span>
+                                    <span> Â· taken @GetTakenCount(med.Id) day(s) in last 30</span>
                                 </div>
                             </div>
                             <div class="med-actions">
@@ -208,6 +208,6 @@ else
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(med.Dose)) parts.Add(med.Dose!);
         if (!string.IsNullOrWhiteSpace(med.ScheduleLabel)) parts.Add(char.ToUpper(med.ScheduleLabel[0]) + med.ScheduleLabel[1..]);
-        return parts.Count == 0 ? "No dose/schedule set" : string.Join(" · ", parts);
+        return parts.Count == 0 ? "No dose/schedule set" : string.Join(" ? ", parts);
     }
 }
