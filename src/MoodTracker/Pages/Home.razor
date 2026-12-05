@@ -12,7 +12,7 @@
     <div class="auth-wrap">
         <div class="card-soft auth-card">
             <div class="auth-brand">
-                <span class="brand-mark" aria-hidden="true">?</span>
+                <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20c4.5 0 8-3.2 8-7.5 0-5-3.5-8.5-8-10-4.5 1.5-8 5-8 10 0 4.3 3.5 7.5 8 7.5Z"/><path d="M12 20V9"/></svg></span>
                 <span class="brand-wordmark">MoodTracker</span>
             </div>
             <h1>Your calm daily check-in</h1>
@@ -190,6 +190,11 @@ else
                     <div class="stat-value">@(_adherence30d.HasValue ? $"{_adherence30d:0}%" : "-")</div>
                     <div class="muted small">@_adherenceDetail</div>
                 </div>
+                <div class="stat-card card-soft">
+                    <div class="stat-label">Check-ins this month</div>
+                    <div class="stat-value">@_checkinsThisMonth</div>
+                    <div class="muted small">this month</div>
+                </div>
             </div>
 
             <div class="charts-grid">
@@ -241,6 +246,31 @@ else
                         <p class="muted small mt-3 mb-0">Simple counts, not diagnoses.</p>
                     }
                 </div>
+            </div>
+
+            <div class="card-soft">
+                <h2 class="section-title">Mood by weekday (last 30 days)</h2>
+                @if (_weekdayAverages.Count == 0)
+                {
+                    <p class="muted mb-0">Not enough data yet. A few more check-ins will reveal simple weekly patterns.</p>
+                }
+                else
+                {
+                    <div class="trend-chart" aria-label="Average mood by weekday" style="height:160px;">
+                        @foreach (var d in _weekdayAverages)
+                        {
+                            var pct = (d.Avg / 5.0) * 100.0;
+                            var color = MoodLevel.ColorFor((int)Math.Round(d.Avg));
+                            <div class="trend-col" title="@d.Day: avg @d.Avg.ToString("0.0") (@d.Count check-in(s))">
+                                <div class="trend-bar-wrap">
+                                    <div class="trend-bar" style="height:@pct.ToString("0")%; background:@color"></div>
+                                </div>
+                                <div class="trend-day">@d.Day</div>
+                            </div>
+                        }
+                    </div>
+                    <div class="muted small mt-2">Simple averages by weekday. No diagnoses.</div>
+                }
             </div>
 
             <div class="card-soft">
@@ -336,6 +366,7 @@ else
     private List<(string Date, string ShortLabel, int Mood)> _trend = new();
     private List<string> _topPositiveTags = new();
     private List<string> _topNegativeTags = new();
+    private List<(string Day, double Avg, int Count)> _weekdayAverages = new();
 
     private bool _showOnboarding;
     private int _onboardingStep = 1;
@@ -605,6 +636,15 @@ else
         _topNegativeTags = negative.Count >= 2
             ? negative.GroupBy(id => id).OrderByDescending(g => g.Count()).Take(3).Select(g => tagNameById.TryGetValue(g.Key, out var n) ? n : "Tag").ToList()
             : new();
+
+        // Weekday averages (last 30 days, simple/honest)
+        var byDay = last30
+            .GroupBy(x => x.d.DayOfWeek)
+            .Select(g => (Day: ((int)g.Key), Avg: g.Average(x => x.e.Mood), Count: g.Count()))
+            .OrderBy(x => x.Day == 0 ? 7 : x.Day)
+            .ToList();
+        var names = new[] { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+        _weekdayAverages = byDay.Select(x => (names[x.Day], x.Avg, x.Count)).ToList();
     }
 
     private static string FormatDate(string date) => DateOnly.TryParse(date, out var d) ? d.ToDateTime(TimeOnly.MinValue).ToString("ddd, MMM d") : date;

@@ -49,6 +49,12 @@ window.moodApp = {
             });
         }
     },
+    clearLocalData: () => {
+        const keep = new Set(['moodtracker.session']);
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+        keys.filter(k => k && k.startsWith('moodtracker.') && !keep.has(k)).forEach(k => localStorage.removeItem(k));
+    },
     registerSw: async () => {
         try {
             if ('serviceWorker' in navigator) {

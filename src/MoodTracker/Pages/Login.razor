@@ -6,8 +6,12 @@
 
 <div class="auth-wrap">
     <div class="auth-card card-soft">
+        <div class="auth-brand">
+            <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20c4.5 0 8-3.2 8-7.5 0-5-3.5-8.5-8-10-4.5 1.5-8 5-8 10 0 4.3 3.5 7.5 8 7.5Z"/><path d="M12 20V9"/></svg></span>
+            <span class="brand-wordmark">MoodTracker</span>
+        </div>
         <h1>@(_isSignUp ? "Create account" : "Welcome back")</h1>
-        <p class="muted">Track your mood and daily meds in one private place.</p>
+        <p class="muted">Track your mood and daily meds in one private place. Private by default.</p>
 
         @if (!string.IsNullOrWhiteSpace(_error))
         {

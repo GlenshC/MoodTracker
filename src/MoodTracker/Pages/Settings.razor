@@ -99,7 +99,7 @@ else
             {
                 <div class="alert @(_importPreview.IsValid ? "alert-warning" : "alert-danger") mt-3" role="status">
                     <div class="fw-semibold mb-1">Import preview</div>
-                    <div class="small">Meds: @_importPreview.MedsFound · Entries: @_importPreview.EntriesFound · Tags: @_importPreview.TagsFound</div>
+                    <div class="small">Meds: @_importPreview.MedsFound ï¿½ Entries: @_importPreview.EntriesFound ï¿½ Tags: @_importPreview.TagsFound</div>
                     @if (_importPreview.Errors.Count > 0)
                     {
                         <ul class="mb-0 mt-2 small">
@@ -290,7 +290,12 @@ else
         try
         {
             await Data.DeleteAllMyDataAsync();
+            try { await JS.InvokeVoidAsync("moodApp.clearLocalData"); } catch { }
             _deleteConfirm = "";
+            _settings = new UserSettings { UserId = Auth.UserId ?? Guid.Empty, Theme = "system" };
+            _reminderTime = new TimeOnly(20, 0);
+            _eveningReminderTime = null;
+            _lastReminded = "None";
             _status = "All your MoodTracker data was deleted from this account.";
         }
         catch (Exception ex) { _error = ex.Message; }

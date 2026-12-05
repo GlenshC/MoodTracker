@@ -54,7 +54,7 @@ h2 { font-size: 1.1rem; margin:0; }
 .small { font-size: .875rem; }
 
 /* Buttons */
-.btn, button.btn { border-radius: 10px; font-weight: 600; transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease; min-height: 44px; padding: .55rem 1rem; }
+.btn, button.btn { border-radius: 10px; font-weight: 600; transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease; min-height: 44px; padding: .55rem 1rem; cursor: pointer; }
 .btn:hover { transform: translateY(-1px); }
 .btn:active { transform: translateY(0); }
 .btn-sm { min-height: 36px; padding: .35rem .75rem; font-size: .875rem; }
@@ -92,7 +92,8 @@ html[data-theme="dark"] .form-control, html[data-theme="dark"] .form-select, htm
 .side-rail { width: 250px; padding: 1.25rem 1rem; border-right: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 88%, var(--bg)); position: sticky; top:0; align-self:flex-start; min-height:100vh; display:flex; flex-direction:column; gap:1rem; }
 .brand-block { padding: .25rem .5rem .5rem; }
 .brand-link { text-decoration:none; display:inline-flex; align-items:center; gap:.6rem; color:var(--text); }
-.brand-mark { width:36px; height:36px; border-radius:10px; background: linear-gradient(135deg, #6ca884, #3f7a5a); display:inline-flex; align-items:center; justify-content:center; color:#fff; font-size:1rem; }
+.brand-mark { width:36px; height:36px; border-radius:10px; background: linear-gradient(135deg, #6ca884, #3f7a5a); display:inline-flex; align-items:center; justify-content:center; color:#fff; font-size:1rem; flex:0 0 auto; }
+.brand-mark svg { display:block; }
 .brand-wordmark { font-size:1.35rem; font-weight:700; color:var(--text); }
 .brand-sub { font-size:.8rem; color:var(--muted); margin-top:.35rem; padding-left:.1rem; }
 .side-nav { display:flex; flex-direction:column; gap:.25rem; }
@@ -178,7 +179,7 @@ html[data-theme="dark"] .status-strip { border-color:#355242; }
 .heatmap-months span { font-size: 11px; white-space:nowrap; color:var(--muted); }
 
 /* Insights */
-.insights-grid { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 1rem; }
+.insights-grid { display:grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 1rem; }
 .stat-label { font-size:.78rem; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; font-weight:700; }
 .stat-value { font-size:1.8rem; font-weight:700; line-height:1.2; margin-top:.25rem; color:var(--text); }
 .charts-grid { display:grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
@@ -274,6 +275,9 @@ html[data-theme="dark"] .danger-zone { border-color: #5a3434; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
+@media (max-width: 1100px) {
+  .insights-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
 @media (max-width: 900px) {
   .insights-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .charts-grid { grid-template-columns: 1fr; }
