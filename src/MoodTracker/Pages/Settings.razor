@@ -14,102 +14,178 @@
 }
 else
 {
-    <div class="page-header">
-        <div>
-            <h1 class="mb-1">Settings</h1>
-            <p class="muted mb-0">Reminders, backup, and account.</p>
+    <div class="stack">
+        <div class="page-header">
+            <div>
+                <h1 class="mb-1">Settings</h1>
+                <p class="muted mb-0">Reminders, appearance, your data, and account.</p>
+            </div>
         </div>
-    </div>
 
-    @if (!string.IsNullOrWhiteSpace(_error))
-    {
-        <div class="alert alert-danger">@_error</div>
-    }
-    @if (!string.IsNullOrWhiteSpace(_status))
-    {
-        <div class="alert alert-success">@_status</div>
-    }
-
-    <div class="card-soft mb-3">
-        <h2 class="section-title">Daily reminder</h2>
-        <p class="muted small">The in-app banner always shows when today is missing. Browser notifications are best-effort and only work while the app is open and permission is granted.</p>
-
-        @if (_loading)
+        @if (!string.IsNullOrWhiteSpace(_error))
         {
-            <p class="muted mb-0">Loading...</p>
+            <div class="alert alert-danger" role="alert">@_error</div>
         }
-        else
+        @if (!string.IsNullOrWhiteSpace(_status))
         {
-            <div class="form-check mb-3">
-                <input class="form-check-input" type="checkbox" id="reminderEnabled" @bind="_settings.ReminderEnabled" />
-                <label class="form-check-label" for="reminderEnabled">Enable daily reminder</label>
-            </div>
-
-            <div class="mb-3" style="max-width: 220px;">
-                <label class="form-label">Reminder time (local)</label>
-                <input class="form-control" type="time" @bind="_reminderTime" />
-            </div>
-
-            <div class="mb-3">
-                <div class="muted small">Browser notification permission: <strong>@_permission</strong></div>
-                <button class="btn btn-outline-secondary btn-sm mt-2" @onclick="RequestPermissionAsync">Request permission</button>
-            </div>
-
-            <button class="btn btn-primary" @onclick="SaveAsync" disabled="@_busy">@(_busy ? "Saving..." : "Save settings")</button>
+            <div class="alert alert-success" role="status" aria-live="polite">@_status</div>
         }
-    </div>
 
-    <div class="card-soft mb-3">
-        <h2 class="section-title">Export data</h2>
-        <p class="muted small">Download your meds and entries as JSON for backup.</p>
-        <button class="btn btn-outline-secondary" @onclick="ExportAsync" disabled="@_busy">Export JSON</button>
-    </div>
+        <div class="card-soft">
+            <h2 class="section-title">Reminders</h2>
+            <p class="muted small">Gentle nudges, not pressure. Browser notifications are best-effort and only work while the app is open with permission granted. There is no background push.</p>
+            @if (_loading)
+            {
+                <p class="muted mb-0">Loading...</p>
+            }
+            else
+            {
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="reminderEnabled" @bind="_settings.ReminderEnabled" />
+                    <label class="form-check-label" for="reminderEnabled">Enable daily reminder</label>
+                </div>
+                <div class="inline-fields mb-3">
+                    <div class="field">
+                        <label class="form-label">Reminder time (local)</label>
+                        <input class="form-control" type="time" @bind="_reminderTime" />
+                    </div>
+                    <div class="field">
+                        <label class="form-label">Evening reminder <span class="muted">(optional)</span></label>
+                        <input class="form-control" type="time" @bind="_eveningReminderTime" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <div class="muted small">Browser notification permission: <strong>@_permission</strong></div>
+                    <div class="muted small">Last reminder (this browser): <strong>@_lastReminded</strong></div>
+                    <div class="d-flex gap-2 flex-wrap mt-2">
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="RequestPermissionAsync">Request permission</button>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="TestNotificationAsync">Test notification</button>
+                    </div>
+                </div>
+                <button class="btn btn-primary" @onclick="SaveAsync" disabled="@_busy">@(_busy ? "Saving..." : "Save reminders")</button>
+            }
+        </div>
 
-    <div class="card-soft mb-3">
-        <h2 class="section-title">Import data</h2>
-        <p class="muted small">Import a previously exported JSON file. Entries merge by date; meds merge by ID.</p>
-        <InputFile OnChange="ImportAsync" accept=".json,application/json" />
-        <div class="muted small mt-2">Use a file exported by this app.</div>
-    </div>
+        <div class="card-soft">
+            <h2 class="section-title">Appearance</h2>
+            <p class="muted small">Choose the look that feels easiest on your eyes.</p>
+            <div class="inline-fields">
+                <div class="field" style="min-width:220px;">
+                    <label class="form-label">Theme</label>
+                    <select class="form-select" value="@_settings.Theme" @onchange="OnThemeChanged">
+                        <option value="system">System</option>
+                        <option value="light">Light</option>
+                        <option value="dark">Dark</option>
+                    </select>
+                </div>
+            </div>
+        </div>
 
-    <div class="card-soft">
-        <h2 class="section-title">Account</h2>
-        <p class="muted small mb-2">Signed in as <strong>@Auth.Email</strong></p>
-        <button class="btn btn-outline-danger" @onclick="SignOutAsync">Sign out</button>
+        <div class="card-soft">
+            <h2 class="section-title">Data</h2>
+            <p class="muted small">Your data belongs to you. Export a backup anytime.</p>
+            <div class="d-flex gap-2 flex-wrap mb-3">
+                <button class="btn btn-outline-secondary" @onclick="ExportJsonAsync" disabled="@_busy">Export JSON</button>
+                <button class="btn btn-outline-secondary" @onclick="ExportCsvAsync" disabled="@_busy">Export CSV</button>
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label fw-semibold">Import JSON</label>
+                <p class="muted small">Import a previously exported JSON file. We'll validate it and show a preview before applying.</p>
+                <InputFile OnChange="OnImportFileSelected" accept=".json,application/json" />
+            </div>
+
+            @if (_importPreview != null)
+            {
+                <div class="alert @(_importPreview.IsValid ? "alert-warning" : "alert-danger") mt-3" role="status">
+                    <div class="fw-semibold mb-1">Import preview</div>
+                    <div class="small">Meds: @_importPreview.MedsFound · Entries: @_importPreview.EntriesFound · Tags: @_importPreview.TagsFound</div>
+                    @if (_importPreview.Errors.Count > 0)
+                    {
+                        <ul class="mb-0 mt-2 small">
+                            @foreach (var err in _importPreview.Errors.Take(8)) { <li>@err</li> }
+                        </ul>
+                    }
+                    @if (_importPreview.IsValid)
+                    {
+                        <div class="d-flex gap-2 mt-2 flex-wrap">
+                            <button class="btn btn-sm btn-primary" @onclick="ApplyImportAsync" disabled="@_busy">Apply import</button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="ClearImport" disabled="@_busy">Cancel</button>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="card-soft danger-zone">
+            <h2 class="section-title">Delete my data</h2>
+            <p class="muted small">This deletes your MoodTracker entries, meds, tags, and settings from this Supabase account. It does not delete your Supabase Auth account. Type <strong>DELETE</strong> to confirm.</p>
+            <div class="inline-fields">
+                <div class="field">
+                    <label class="form-label">Confirmation</label>
+                    <input class="form-control" @bind="_deleteConfirm" placeholder="Type DELETE" />
+                </div>
+                <button class="btn btn-outline-danger" @onclick="DeleteAllDataAsync" disabled="@(_busy || _deleteConfirm != "DELETE")">Delete all my data</button>
+            </div>
+        </div>
+
+        <div class="card-soft">
+            <h2 class="section-title">Account</h2>
+            <p class="muted small mb-2">Signed in as <strong>@Auth.Email</strong></p>
+            <p class="muted small">To delete your sign-in account itself, use your Supabase project's account management flow or contact the project owner. This app can only delete your MoodTracker data.</p>
+            <button class="btn btn-outline-secondary" @onclick="SignOutAsync">Sign out</button>
+        </div>
     </div>
 }
 
 @code {
     private UserSettings _settings = new();
     private TimeOnly? _reminderTime;
+    private TimeOnly? _eveningReminderTime;
     private bool _loading = true;
     private bool _busy;
     private string? _error;
     private string? _status;
     private string _permission = "unknown";
+    private string _lastReminded = "None";
+    private string _deleteConfirm = "";
+    private ImportPreview? _importPreview;
+    private string? _pendingImportJson;
 
     protected override async Task OnInitializedAsync()
     {
-        if (!Auth.IsAuthenticated) return;
-        if (!Options.IsConfigured) { _loading = false; return; }
+        if (!Auth.IsAuthenticated || !Options.IsConfigured) { _loading = false; return; }
         await LoadAsync();
     }
 
     private async Task LoadAsync()
     {
-        _loading = true;
-        _error = null;
+        _loading = true; _error = null;
         try
         {
             _settings = await Data.GetSettingsAsync();
-            if (TimeOnly.TryParse(_settings.ReminderTimeLocal, out var t))
-                _reminderTime = t;
-            else
-                _reminderTime = new TimeOnly(20, 0);
+            _reminderTime = TimeOnly.TryParse(_settings.ReminderTimeLocal, out var t) ? t : new TimeOnly(20, 0);
+            _eveningReminderTime = TimeOnly.TryParse(_settings.ReminderTimeEvening, out var te) ? te : null;
             _permission = await JS.InvokeAsync<string>("moodApp.getNotificationPermission");
+            _lastReminded = await FindLastRemindedAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _loading = false; }
+    }
+
+    private async Task<string> FindLastRemindedAsync()
+    {
+        try
+        {
+            for (int i = 0; i < 14; i++)
+            {
+                var day = DateOnly.FromDateTime(DateTime.Today.AddDays(-i)).ToString("yyyy-MM-dd");
+                var val = await JS.InvokeAsync<string?>("moodApp.get", $"moodtracker.reminded.{day}");
+                if (val == "1") return i == 0 ? "Today" : day;
+            }
+        }
+        catch { }
+        return "None";
     }
 
     private async Task SaveAsync()
@@ -118,6 +194,7 @@ else
         try
         {
             _settings.ReminderTimeLocal = _reminderTime?.ToString("HH:mm");
+            _settings.ReminderTimeEvening = _eveningReminderTime?.ToString("HH:mm");
             await Data.SaveSettingsAsync(_settings);
             _status = "Settings saved.";
         }
@@ -125,43 +202,96 @@ else
         finally { _busy = false; }
     }
 
+    private async Task OnThemeChanged(ChangeEventArgs e)
+    {
+        _settings.Theme = e.Value?.ToString() ?? "system";
+        try { await JS.InvokeVoidAsync("moodApp.setTheme", _settings.Theme); } catch { }
+        try { await Data.SaveSettingsAsync(_settings); _status = "Theme saved."; } catch (Exception ex) { _error = ex.Message; }
+    }
+
     private async Task RequestPermissionAsync()
+    {
+        try { _permission = await JS.InvokeAsync<string>("moodApp.requestNotificationPermission"); _status = $"Notification permission: {_permission}."; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task TestNotificationAsync()
     {
         try
         {
-            _permission = await JS.InvokeAsync<string>("moodApp.requestNotificationPermission");
-            _status = $"Notification permission: {_permission}.";
+            var ok = await JS.InvokeAsync<bool>("moodApp.showNotification", "MoodTracker", "This is a test reminder. Gentle, not pushy.");
+            _status = ok ? "Test notification sent." : "Notification was not shown. Check browser permission.";
         }
         catch (Exception ex) { _error = ex.Message; }
     }
 
-    private async Task ExportAsync()
+    private async Task ExportJsonAsync()
     {
         _busy = true; _error = _status = null;
         try
         {
             var payload = await Data.ExportAsync();
             var json = System.Text.Json.JsonSerializer.Serialize(payload, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-            var name = $"moodtracker-export-{DateTime.Now:yyyyMMdd-HHmm}.json";
-            await JS.InvokeVoidAsync("moodApp.downloadText", name, json);
-            _status = "Export downloaded.";
+            await JS.InvokeVoidAsync("moodApp.downloadText", $"moodtracker-export-{DateTime.Now:yyyyMMdd-HHmm}.json", json, "application/json");
+            _status = "JSON export downloaded.";
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }
     }
 
-    private async Task ImportAsync(InputFileChangeEventArgs e)
+    private async Task ExportCsvAsync()
     {
         _busy = true; _error = _status = null;
+        try
+        {
+            var csv = await Data.ExportCsvAsync();
+            await JS.InvokeVoidAsync("moodApp.downloadText", $"moodtracker-export-{DateTime.Now:yyyyMMdd-HHmm}.csv", csv, "text/csv");
+            _status = "CSV export downloaded.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task OnImportFileSelected(InputFileChangeEventArgs e)
+    {
+        _error = _status = null; _importPreview = null; _pendingImportJson = null;
         try
         {
             var file = e.File;
             if (file == null) return;
             using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
             using var reader = new StreamReader(stream);
-            var json = await reader.ReadToEndAsync();
-            var (meds, entries) = await Data.ImportAsync(json);
+            _pendingImportJson = await reader.ReadToEndAsync();
+            _importPreview = await Data.ValidateImportAsync(_pendingImportJson);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ApplyImportAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_pendingImportJson) || _importPreview == null || !_importPreview.IsValid) return;
+        _busy = true; _error = _status = null;
+        try
+        {
+            var (meds, entries) = await Data.ImportAsync(_pendingImportJson);
             _status = $"Import complete: {meds} med(s), {entries} entry/entries merged.";
+            _importPreview = null; _pendingImportJson = null;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void ClearImport() { _importPreview = null; _pendingImportJson = null; }
+
+    private async Task DeleteAllDataAsync()
+    {
+        if (_deleteConfirm != "DELETE") return;
+        _busy = true; _error = _status = null;
+        try
+        {
+            await Data.DeleteAllMyDataAsync();
+            _deleteConfirm = "";
+            _status = "All your MoodTracker data was deleted from this account.";
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }

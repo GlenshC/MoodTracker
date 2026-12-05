@@ -1,0 +1,202 @@
+@page "/history"
+@inject SupabaseAuthService Auth
+@inject MoodDataService Data
+@inject SupabaseOptions Options
+@inject IJSRuntime JS
+
+<PageTitle>History - MoodTracker</PageTitle>
+
+@if (!Auth.IsAuthenticated)
+{
+    <div class="card-soft"><p class="mb-2">Sign in to view your history.</p><a class="btn btn-primary" href="login">Sign in</a></div>
+}
+else
+{
+    <div class="stack">
+        <div class="page-header">
+            <div>
+                <h1 class="mb-1">History</h1>
+                <p class="muted mb-0">Browse past check-ins by month, mood, note, or context.</p>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger" role="alert">@_error</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(_status))
+        {
+            <div class="alert alert-success" role="status" aria-live="polite">@_status</div>
+        }
+
+        <div class="card-soft">
+            <div class="inline-fields">
+                <div class="field">
+                    <label class="form-label">Month</label>
+                    <input class="form-control" type="month" value="@_monthValue" @onchange="OnMonthChanged" />
+                </div>
+                <div class="field">
+                    <label class="form-label">Mood</label>
+                    <select class="form-select" @bind="_moodFilter">
+                        <option value="0">All moods</option>
+                        @foreach (var m in MoodLevel.All) { <option value="@m.Value">@m.Emoji @m.Label</option> }
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="form-label">Tag</label>
+                    <select class="form-select" @bind="_tagFilter">
+                        <option value="">All tags</option>
+                        @foreach (var t in _tags) { <option value="@t.Id">@t.Name</option> }
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="form-label">Notes</label>
+                    <select class="form-select" @bind="_noteFilter">
+                        <option value="all">All entries</option>
+                        <option value="with">With note</option>
+                        <option value="without">Without note</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="card-soft">
+            @if (_loading)
+            {
+                <div class="loading-state">Loading history...</div>
+            }
+            else if (FilteredEntries.Count == 0)
+            {
+                <p class="muted mb-0">No entries match these filters. Try another month or clear a filter.</p>
+            }
+            else
+            {
+                <div class="entry-list">
+                    @foreach (var group in FilteredEntries.GroupBy(e => MonthLabel(e.EntryDate)))
+                    {
+                        <div class="group-title">@group.Key</div>
+                        @foreach (var entry in group.OrderByDescending(e => e.EntryDate))
+                        {
+                            <div class="entry-row">
+                                <div class="entry-main">
+                                    <div class="entry-mood-dot" style="background:@MoodLevel.ColorFor(entry.Mood)">@MoodLevel.Get(entry.Mood).Emoji</div>
+                                    <div style="min-width:0;">
+                                        <div class="entry-title">@FormatDate(entry.EntryDate) � @MoodLevel.Get(entry.Mood).Label</div>
+                                        @if (!string.IsNullOrWhiteSpace(entry.Note))
+                                        {
+                                            <div class="entry-note">@entry.Note</div>
+                                        }
+                                        <div class="entry-meta">
+                                            <span class="pill">@entry.MedIdsTaken.Count med(s)</span>
+                                            @foreach (var tag in _tags.Where(t => entry.TagIds.Contains(t.Id)).Take(4))
+                                            {
+                                                <span class="pill">@tag.Name</span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => OpenEntry(entry.EntryDate)">Edit</button>
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <EntryModal Show="_modalOpen"
+                Date="_modalDate"
+                Entry="_modalEntry"
+                ActiveMeds="_activeMeds"
+                AvailableTags="_tags.Where(t => t.Active).ToList()"
+                Busy="_saving"
+                Error="_modalError"
+                OnClose="CloseModal"
+                OnSave="SaveEntryAsync" />
+}
+
+@code {
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error;
+    private string? _status;
+    private string? _modalError;
+    private string _monthValue = DateTime.Today.ToString("yyyy-MM");
+    private int _moodFilter;
+    private string _tagFilter = "";
+    private string _noteFilter = "all";
+    private List<MoodEntry> _entries = [];
+    private List<Tag> _tags = [];
+    private List<Med> _activeMeds = [];
+    private bool _modalOpen;
+    private string _modalDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    private MoodEntry? _modalEntry;
+
+    private List<MoodEntry> FilteredEntries => _entries.Where(e =>
+        (_moodFilter == 0 || e.Mood == _moodFilter) &&
+        (string.IsNullOrWhiteSpace(_tagFilter) || (Guid.TryParse(_tagFilter, out var tid) && e.TagIds.Contains(tid))) &&
+        (_noteFilter == "all" || (_noteFilter == "with" ? !string.IsNullOrWhiteSpace(e.Note) : string.IsNullOrWhiteSpace(e.Note)))
+    ).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsAuthenticated || !Options.IsConfigured) { _loading = false; return; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            try { await Data.EnsureDefaultTagsAsync(); _tags = await Data.GetTagsAsync(false); } catch { _tags = []; }
+            _activeMeds = (await Data.GetMedsAsync(activeOnly: true)).ToList();
+            await LoadMonthAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadMonthAsync()
+    {
+        if (!DateTime.TryParse(_monthValue + "-01", out var month)) month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var start = new DateOnly(month.Year, month.Month, 1);
+        var end = start.AddMonths(1).AddDays(-1);
+        _entries = await Data.GetEntriesByRangeAsync(start.ToString("yyyy-MM-dd"), end.ToString("yyyy-MM-dd"));
+    }
+
+    private async Task OnMonthChanged(ChangeEventArgs e)
+    {
+        _monthValue = e.Value?.ToString() ?? _monthValue;
+        _loading = true;
+        try { await LoadMonthAsync(); } catch (Exception ex) { _error = ex.Message; } finally { _loading = false; }
+    }
+
+    private void OpenEntry(string date)
+    {
+        _modalDate = date;
+        _modalEntry = _entries.FirstOrDefault(e => e.EntryDate == date);
+        _modalError = null; _status = null; _modalOpen = true;
+    }
+
+    private void CloseModal() { _modalOpen = false; _modalError = null; }
+
+    private async Task SaveEntryAsync((MoodEntry entry, List<Guid> medIds, List<Guid> tagIds) payload)
+    {
+        _saving = true; _modalError = null;
+        try
+        {
+            var saved = await Data.UpsertEntryAsync(payload.entry, payload.medIds, payload.tagIds);
+            if (saved == null) throw new InvalidOperationException("Save returned no data.");
+            var idx = _entries.FindIndex(e => e.EntryDate == saved.EntryDate);
+            if (idx >= 0) _entries[idx] = saved; else _entries.Add(saved);
+            _modalOpen = false;
+            _status = $"Saved entry for {FormatDate(saved.EntryDate)}.";
+        }
+        catch (Exception ex) { _modalError = ex.Message; }
+        finally { _saving = false; }
+    }
+
+    private static string FormatDate(string date) => DateOnly.TryParse(date, out var d) ? d.ToDateTime(TimeOnly.MinValue).ToString("ddd, MMM d, yyyy") : date;
+    private static string MonthLabel(string date) => DateOnly.TryParse(date, out var d) ? d.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy") : date;
+}

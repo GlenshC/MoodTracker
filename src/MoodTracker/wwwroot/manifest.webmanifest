@@ -1,0 +1,16 @@
+{
+  "name": "MoodTracker",
+  "short_name": "MoodTracker",
+  "description": "A calm daily mood and meds journal.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7f8f6",
+  "theme_color": "#3f7a5a",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    }
+  ]
+}

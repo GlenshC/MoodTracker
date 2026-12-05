@@ -16,8 +16,14 @@ public class MoodEntry
     [JsonPropertyName("mood")]
     public int Mood { get; set; } = 3;
 
+    [JsonPropertyName("energy")]
+    public int? Energy { get; set; }
+
     [JsonPropertyName("note")]
     public string? Note { get; set; }
+
+    [JsonPropertyName("updated_source")]
+    public string? UpdatedSource { get; set; }
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset? CreatedAt { get; set; }
@@ -28,4 +34,7 @@ public class MoodEntry
     // Joined/derived client-side
     [JsonIgnore]
     public List<Guid> MedIdsTaken { get; set; } = [];
+
+    [JsonIgnore]
+    public List<Guid> TagIds { get; set; } = [];
 }

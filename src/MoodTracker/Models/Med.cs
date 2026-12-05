@@ -16,6 +16,12 @@ public class Med
     [JsonPropertyName("dose")]
     public string? Dose { get; set; }
 
+    [JsonPropertyName("schedule_label")]
+    public string? ScheduleLabel { get; set; } // morning|afternoon|evening|anytime
+
+    [JsonPropertyName("sort_order")]
+    public int SortOrder { get; set; }
+
     [JsonPropertyName("active")]
     public bool Active { get; set; } = true;
 

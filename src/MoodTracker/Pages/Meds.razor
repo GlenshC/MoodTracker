@@ -2,7 +2,6 @@
 @inject SupabaseAuthService Auth
 @inject MoodDataService Data
 @inject SupabaseOptions Options
-@inject NavigationManager Nav
 @inject IJSRuntime JS
 
 <PageTitle>Meds - MoodTracker</PageTitle>
@@ -13,114 +12,143 @@
 }
 else
 {
-    <div class="page-header">
-        <div>
-            <h1 class="mb-1">Meds / supplements</h1>
-            <p class="muted mb-0">The daily checklist used on your check-in.</p>
+    <div class="stack">
+        <div class="page-header">
+            <div>
+                <h1 class="mb-1">Meds / supplements</h1>
+                <p class="muted mb-0">Keep your daily checklist simple and current.</p>
+            </div>
         </div>
-    </div>
 
-    @if (!string.IsNullOrWhiteSpace(_error))
-    {
-        <div class="alert alert-danger">@_error</div>
-    }
-    @if (!string.IsNullOrWhiteSpace(_status))
-    {
-        <div class="alert alert-success">@_status</div>
-    }
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger" role="alert">@_error</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(_status))
+        {
+            <div class="alert alert-success" role="status" aria-live="polite">@_status</div>
+        }
 
-    <div class="card-soft mb-3">
-        <h2 class="section-title">@(_editing == null ? "Add a med" : "Edit med")</h2>
-        <EditForm Model="this" OnValidSubmit="SaveAsync">
-            <div class="row g-2">
-                <div class="col-md-5">
-                    <label class="form-label">Name</label>
-                    <InputText class="form-control" @bind-Value="_name" placeholder="e.g. Vitamin D" />
+        <div class="card-soft">
+            <h2 class="section-title">@(_editing == null ? "Add a med" : "Edit med")</h2>
+            <EditForm Model="this" OnValidSubmit="SaveAsync">
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label">Name</label>
+                        <InputText class="form-control" @bind-Value="_name" placeholder="e.g. Vitamin D" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Dose <span class="muted">(optional)</span></label>
+                        <InputText class="form-control" @bind-Value="_dose" placeholder="e.g. 2000 IU" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Schedule <span class="muted">(optional)</span></label>
+                        <InputSelect class="form-select" @bind-Value="_scheduleLabel">
+                            <option value="">Anytime</option>
+                            <option value="morning">Morning</option>
+                            <option value="afternoon">Afternoon</option>
+                            <option value="evening">Evening</option>
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end gap-2">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">@(_busy ? "Saving..." : (_editing == null ? "Add" : "Save"))</button>
+                        @if (_editing != null)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CancelEdit">Cancel</button>
+                        }
+                    </div>
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label">Dose <span class="muted">(optional)</span></label>
-                    <InputText class="form-control" @bind-Value="_dose" placeholder="e.g. 2000 IU" />
-                </div>
-                <div class="col-md-3 d-flex align-items-end gap-2">
-                    <button class="btn btn-primary" type="submit" disabled="@_busy">@(_busy ? "Saving..." : (_editing == null ? "Add" : "Save"))</button>
-                    @if (_editing != null)
+            </EditForm>
+        </div>
+
+        <div class="card-soft">
+            <h2 class="section-title">Active</h2>
+            @if (_loading)
+            {
+                <p class="muted mb-0">Loading...</p>
+            }
+            else if (!_meds.Any(m => m.Active))
+            {
+                <p class="muted mb-0">No active meds. Add one above to start tracking.</p>
+            }
+            else
+            {
+                <div class="med-list">
+                    @foreach (var med in _meds.Where(m => m.Active).OrderBy(m => m.SortOrder).ThenBy(m => m.Name))
                     {
-                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelEdit">Cancel</button>
+                        <div class="med-row">
+                            <div>
+                                <div class="fw-semibold">@med.Name</div>
+                                <div class="muted small">
+                                    @FormatMedMeta(med)
+                                    <span> · taken @GetTakenCount(med.Id) day(s) in last 30</span>
+                                </div>
+                            </div>
+                            <div class="med-actions">
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => Edit(med)">Edit</button>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => ArchiveAsync(med)">Archive</button>
+                            </div>
+                        </div>
                     }
                 </div>
-            </div>
-        </EditForm>
-    </div>
+            }
+        </div>
 
-    <div class="card-soft">
-        <h2 class="section-title">Your list</h2>
-        @if (_loading)
-        {
-            <p class="muted mb-0">Loading...</p>
-        }
-        else if (_meds.Count == 0)
-        {
-            <p class="muted mb-0">No meds yet. Add one above to start tracking.</p>
-        }
-        else
-        {
-            <div class="med-list">
-                @foreach (var med in _meds)
-                {
-                    <div class="med-row @(med.Active ? "" : "is-archived")">
-                        <div>
-                            <div class="fw-semibold">
-                                @med.Name
-                                @if (!med.Active) { <span class="badge text-bg-secondary ms-2">Archived</span> }
+        <div class="card-soft">
+            <h2 class="section-title">Archived</h2>
+            @if (!_meds.Any(m => !m.Active))
+            {
+                <p class="muted mb-0">No archived meds.</p>
+            }
+            else
+            {
+                <div class="med-list">
+                    @foreach (var med in _meds.Where(m => !m.Active).OrderBy(m => m.Name))
+                    {
+                        <div class="med-row is-archived">
+                            <div>
+                                <div class="fw-semibold">@med.Name <span class="pill">Archived</span></div>
+                                @if (!string.IsNullOrWhiteSpace(med.Dose)) { <div class="muted small">@med.Dose</div> }
                             </div>
-                            @if (!string.IsNullOrWhiteSpace(med.Dose))
-                            {
-                                <div class="muted small">@med.Dose</div>
-                            }
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => Edit(med)">Edit</button>
-                            @if (med.Active)
-                            {
-                                <button class="btn btn-sm btn-outline-danger" @onclick="() => ArchiveAsync(med)">Archive</button>
-                            }
-                            else
-                            {
+                            <div class="med-actions">
                                 <button class="btn btn-sm btn-outline-success" @onclick="() => RestoreAsync(med)">Restore</button>
-                            }
+                            </div>
                         </div>
-                    </div>
-                }
-            </div>
-        }
+                    }
+                </div>
+            }
+        </div>
     </div>
 }
 
 @code {
     private List<Med> _meds = [];
+    private Dictionary<Guid, int> _takenCounts = new();
     private bool _loading = true;
     private bool _busy;
     private string? _error;
     private string? _status;
     private string _name = string.Empty;
     private string? _dose;
+    private string _scheduleLabel = "";
     private Med? _editing;
 
     protected override async Task OnInitializedAsync()
     {
-        if (!Auth.IsAuthenticated) return;
-        if (!Options.IsConfigured) { _loading = false; return; }
+        if (!Auth.IsAuthenticated || !Options.IsConfigured) { _loading = false; return; }
         await LoadAsync();
     }
 
     private async Task LoadAsync()
     {
-        _loading = true;
-        _error = null;
+        _loading = true; _error = null;
         try
         {
-            _meds = (await Data.GetMedsAsync(activeOnly: false))
-                .OrderByDescending(m => m.Active).ThenBy(m => m.Name).ToList();
+            _meds = (await Data.GetMedsAsync(activeOnly: false)).ToList();
+            var end = DateOnly.FromDateTime(DateTime.Today);
+            var start = end.AddDays(-29);
+            var entries = await Data.GetEntriesByRangeAsync(start.ToString("yyyy-MM-dd"), end.ToString("yyyy-MM-dd"));
+            _takenCounts = _meds.ToDictionary(m => m.Id, m => entries.Count(e => e.MedIdsTaken.Contains(m.Id)));
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _loading = false; }
@@ -129,22 +157,17 @@ else
     private async Task SaveAsync()
     {
         _error = _status = null;
-        if (string.IsNullOrWhiteSpace(_name))
-        {
-            _error = "Name is required.";
-            return;
-        }
+        if (string.IsNullOrWhiteSpace(_name)) { _error = "Name is required."; return; }
         _busy = true;
         try
         {
             var med = _editing ?? new Med();
             med.Name = _name.Trim();
             med.Dose = string.IsNullOrWhiteSpace(_dose) ? null : _dose.Trim();
+            med.ScheduleLabel = string.IsNullOrWhiteSpace(_scheduleLabel) ? null : _scheduleLabel;
             await Data.SaveMedAsync(med);
             _status = _editing == null ? "Med added." : "Med updated.";
-            _name = string.Empty;
-            _dose = null;
-            _editing = null;
+            CancelEdit();
             await LoadAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
@@ -156,40 +179,35 @@ else
         _editing = med;
         _name = med.Name;
         _dose = med.Dose;
+        _scheduleLabel = med.ScheduleLabel ?? "";
         _status = _error = null;
     }
 
-    private void CancelEdit()
-    {
-        _editing = null;
-        _name = string.Empty;
-        _dose = null;
-    }
+    private void CancelEdit() { _editing = null; _name = string.Empty; _dose = null; _scheduleLabel = ""; }
 
     private async Task ArchiveAsync(Med med)
     {
         _error = _status = null;
         var confirmed = await JS.InvokeAsync<bool>("confirm", $"Archive \"{med.Name}\"? It will be hidden from daily check-ins but kept in history.");
         if (!confirmed) return;
-        try
-        {
-            await Data.ArchiveMedAsync(med);
-            _status = $"Archived {med.Name}.";
-            await LoadAsync();
-        }
+        try { await Data.ArchiveMedAsync(med); _status = $"Archived {med.Name}."; await LoadAsync(); }
         catch (Exception ex) { _error = ex.Message; }
     }
 
     private async Task RestoreAsync(Med med)
     {
         _error = _status = null;
-        try
-        {
-            med.Active = true;
-            await Data.SaveMedAsync(med);
-            _status = $"Restored {med.Name}.";
-            await LoadAsync();
-        }
+        try { med.Active = true; await Data.SaveMedAsync(med); _status = $"Restored {med.Name}."; await LoadAsync(); }
         catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private int GetTakenCount(Guid medId) => _takenCounts.TryGetValue(medId, out var c) ? c : 0;
+
+    private static string FormatMedMeta(Med med)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(med.Dose)) parts.Add(med.Dose!);
+        if (!string.IsNullOrWhiteSpace(med.ScheduleLabel)) parts.Add(char.ToUpper(med.ScheduleLabel[0]) + med.ScheduleLabel[1..]);
+        return parts.Count == 0 ? "No dose/schedule set" : string.Join(" · ", parts);
     }
 }

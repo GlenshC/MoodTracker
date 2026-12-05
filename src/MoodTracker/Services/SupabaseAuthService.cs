@@ -59,15 +59,19 @@ public class SupabaseAuthService
 
     public async Task<(bool ok, string? error)> SignInAsync(string email, string password)
     {
-        var res = await _http.PostAsJsonAsync($"{_options.Url}/auth/v1/token?grant_type=password",
-            new { email, password }, _json);
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{_options.Url}/auth/v1/token?grant_type=password");
+        ApplyAuth(req);
+        req.Content = JsonContent.Create(new { email, password }, options: _json);
+        var res = await _http.SendAsync(req);
         return await HandleSessionResponse(res);
     }
 
     public async Task<(bool ok, string? error)> SignUpAsync(string email, string password)
     {
-        var res = await _http.PostAsJsonAsync($"{_options.Url}/auth/v1/signup",
-            new { email, password }, _json);
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{_options.Url}/auth/v1/signup");
+        ApplyAuth(req);
+        req.Content = JsonContent.Create(new { email, password }, options: _json);
+        var res = await _http.SendAsync(req);
         return await HandleSessionResponse(res);
     }
 

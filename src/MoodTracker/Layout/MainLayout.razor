@@ -1,48 +1,155 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @inject SupabaseAuthService Auth
+@inject MoodDataService Data
 @inject SupabaseOptions Options
+@inject NavigationManager Nav
+@inject IJSRuntime JS
 @implements IDisposable
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
+<div class="app-shell" data-ready="@_ready.ToString().ToLowerInvariant()">
+    <div class="app-frame">
+        @if (Auth.IsAuthenticated)
+        {
+            <aside class="side-rail" aria-label="Primary navigation">
+                <div class="brand-block">
+                    <a class="brand-link" href="">
+                        <span class="brand-mark" aria-hidden="true">?</span>
+                        <span class="brand-wordmark">MoodTracker</span>
+                    </a>
+                    <div class="brand-sub">A calm daily journal</div>
+                </div>
+                <nav class="side-nav" aria-label="Main">
+                    <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.8V21h13V9.8"/></svg></span>
+                        <span>Dashboard</span>
+                    </NavLink>
+                    <NavLink class="nav-link" href="history">
+                        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v3M17 3v3"/><rect x="4" y="6" width="16" height="15" rx="2"/><path d="M4 10h16"/></svg></span>
+                        <span>History</span>
+                    </NavLink>
+                    <NavLink class="nav-link" href="meds">
+                        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3h6v4l2 3v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9l2-3Z"/><path d="M9 7h6M9 13h6"/></svg></span>
+                        <span>Meds</span>
+                    </NavLink>
+                    <NavLink class="nav-link" href="settings">
+                        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2.1-1.6-1.5-2.6-2.4 1a7 7 0 0 0-1.7-1l-.3-2.6h-3l-.3 2.6a7 7 0 0 0-1.7 1l-2.4-1-1.5 2.6L5.1 11a7 7 0 0 0 0 2l-2.1 1.6 1.5 2.6 2.4-1a7 7 0 0 0 1.7 1l.3 2.6h3l.3-2.6a7 7 0 0 0 1.7-1l2.4 1 1.5-2.6L18.9 13a7 7 0 0 0 .1-1Z"/></svg></span>
+                        <span>Settings</span>
+                    </NavLink>
+                </nav>
+                <div class="side-footer">
+                    <div class="user-email" title="@Auth.Email">@Auth.Email</div>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="SignOutAsync">Sign out</button>
+                </div>
+            </aside>
+        }
+
+        <div class="main-pane">
+            <header class="top-bar">
+                <div class="top-bar-left">
+                    <a class="mobile-brand" href="">
+                        <span class="brand-mark" aria-hidden="true">?</span>
+                        <span>MoodTracker</span>
+                    </a>
+                    <span class="top-bar-date">@DateTime.Today.ToString("dddd, MMM d")</span>
+                </div>
+                <div class="top-bar-actions">
+                    @if (Auth.IsAuthenticated)
+                    {
+                        <a class="btn btn-primary btn-sm" href="@TodayLink">Log today</a>
+                        <button class="btn btn-outline-secondary btn-sm hide-mobile" @onclick="SignOutAsync">Sign out</button>
+                    }
+                    else
+                    {
+                        <a class="btn btn-primary btn-sm" href="login">Sign in</a>
+                    }
+                </div>
+            </header>
+
+            <main class="content-wrap">
+                @if (!_ready)
+                {
+                    <div class="loading-state">Loading...</div>
+                }
+                else
+                {
+                    @if (!Options.IsConfigured)
+                    {
+                        <div class="alert alert-warning mb-3">
+                            Supabase is not configured. Set <code>Supabase:Url</code> and <code>Supabase:AnonKey</code> in <code>wwwroot/appsettings.json</code>.
+                        </div>
+                    }
+                    @Body
+                }
+            </main>
+        </div>
     </div>
 
-    <main>
-        <div class="top-row px-4">
-            <span class="app-tagline">Daily mood & meds, at a glance.</span>
-        </div>
-
-        <article class="content px-4 py-3">
-            @if (!_ready)
-            {
-                <div class="loading-state">Loading...</div>
-            }
-            else
-            {
-                @if (!Options.IsConfigured)
-                {
-                    <div class="alert alert-warning">
-                        Supabase is not configured. Set <code>Supabase:Url</code> and <code>Supabase:AnonKey</code> in <code>wwwroot/appsettings.json</code>.
-                    </div>
-                }
-                @Body
-            }
-        </article>
-    </main>
+    @if (Auth.IsAuthenticated)
+    {
+        <nav class="bottom-nav" aria-label="Primary navigation">
+            <div class="bottom-nav-inner">
+                <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                    <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.8V21h13V9.8"/></svg></span>
+                    <span>Dashboard</span>
+                </NavLink>
+                <NavLink class="nav-link" href="history">
+                    <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v3M17 3v3"/><rect x="4" y="6" width="16" height="15" rx="2"/><path d="M4 10h16"/></svg></span>
+                    <span>History</span>
+                </NavLink>
+                <NavLink class="nav-link" href="meds">
+                    <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3h6v4l2 3v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9l2-3Z"/><path d="M9 7h6M9 13h6"/></svg></span>
+                    <span>Meds</span>
+                </NavLink>
+                <NavLink class="nav-link" href="settings">
+                    <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2.1-1.6-1.5-2.6-2.4 1a7 7 0 0 0-1.7-1l-.3-2.6h-3l-.3 2.6a7 7 0 0 0-1.7 1l-2.4-1-1.5 2.6L5.1 11a7 7 0 0 0 0 2l-2.1 1.6 1.5 2.6 2.4-1a7 7 0 0 0 1.7 1l.3 2.6h3l.3-2.6a7 7 0 0 0 1.7-1l2.4 1 1.5-2.6L18.9 13a7 7 0 0 0 .1-1Z"/></svg></span>
+                    <span>Settings</span>
+                </NavLink>
+            </div>
+        </nav>
+    }
 </div>
 
 @code {
     private bool _ready;
+    private string TodayLink => $"/?date={DateOnly.FromDateTime(DateTime.Today):yyyy-MM-dd}";
 
     protected override async Task OnInitializedAsync()
     {
-        await Auth.RestoreAsync();
-        _ready = true;
         Auth.OnChange += HandleAuthChanged;
+        await Auth.RestoreAsync();
+        await ApplyThemeAsync();
+        _ready = true;
     }
 
-    private void HandleAuthChanged() => InvokeAsync(StateHasChanged);
+    private async void HandleAuthChanged()
+    {
+        await ApplyThemeAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ApplyThemeAsync()
+    {
+        try
+        {
+            var theme = "system";
+            if (Auth.IsAuthenticated && Options.IsConfigured)
+            {
+                var settings = await Data.GetSettingsAsync();
+                theme = string.IsNullOrWhiteSpace(settings.Theme) ? "system" : settings.Theme;
+            }
+            await JS.InvokeVoidAsync("moodApp.setTheme", theme);
+        }
+        catch
+        {
+            try { await JS.InvokeVoidAsync("moodApp.applyTheme", "system"); } catch { }
+        }
+    }
+
+    private async Task SignOutAsync()
+    {
+        await Auth.SignOutAsync();
+        Nav.NavigateTo("login");
+    }
 
     public void Dispose() => Auth.OnChange -= HandleAuthChanged;
 }

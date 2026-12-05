@@ -3,32 +3,33 @@
 
 @if (Show)
 {
-    <div class="modal-backdrop-custom" @onclick="Close" @onkeydown="HandleKeyDown" tabindex="-1">
-        <div class="modal-card card-soft" role="dialog" aria-modal="true" aria-label="Day entry" @onclick:stopPropagation="true">
+    <div class="modal-backdrop-custom" @onclick="TryClose" @onkeydown="HandleKeyDown" tabindex="-1">
+        <div class="modal-card drawer-card" role="dialog" aria-modal="true" aria-label="Day entry" @onclick:stopPropagation="true">
             <div class="modal-header-row">
                 <div>
                     <h2 class="section-title mb-0">@DateLabel</h2>
-                    <p class="muted small mb-0">How was your day?</p>
+                    <p class="muted small mb-0">How was your day? Take a moment, not a marathon.</p>
                 </div>
-                <button id="entry-modal-close" class="btn btn-sm btn-outline-secondary" @onclick="Close" aria-label="Close">Close</button>
+                <button id="entry-modal-close" class="btn btn-sm btn-outline-secondary" @onclick="TryClose" aria-label="Close">Close</button>
             </div>
 
             @if (!string.IsNullOrWhiteSpace(Error))
             {
-                <div class="alert alert-danger">@Error</div>
+                <div class="alert alert-danger" role="alert">@Error</div>
             }
 
-            <div class="mb-3">
+            <div class="drawer-section">
                 <label class="form-label fw-semibold">Mood</label>
-                <div class="mood-picker">
+                <div class="mood-picker" role="radiogroup" aria-label="Mood">
                     @foreach (var m in MoodLevel.All)
                     {
                         var selected = _mood == m.Value;
                         <button type="button"
                                 class="mood-btn @(selected ? "selected" : "")"
                                 style="--mood-color:@m.Color"
-                                @onclick="() => _mood = m.Value"
-                                aria-pressed="@selected">
+                                @onclick="() => SetMood(m.Value)"
+                                aria-pressed="@selected"
+                                aria-label="@m.Label">
                             <span class="mood-emoji">@m.Emoji</span>
                             <span class="mood-label">@m.Label</span>
                         </button>
@@ -36,18 +37,41 @@
                 </div>
             </div>
 
-            <div class="mb-3">
-                <label class="form-label fw-semibold">Note <span class="muted">(optional)</span></label>
-                <textarea class="form-control" rows="3" maxlength="280" @bind="_note" placeholder="Anything worth remembering?"></textarea>
+            <div class="drawer-section">
+                <label class="form-label fw-semibold">Context <span class="muted">(optional)</span></label>
+                @if (AvailableTags.Count == 0)
+                {
+                    <p class="muted small mb-0">No tags available yet.</p>
+                }
+                else
+                {
+                    <div class="chip-row" aria-label="Context tags">
+                        @foreach (var tag in AvailableTags)
+                        {
+                            var selected = _selectedTagIds.Contains(tag.Id);
+                            <button type="button" class="chip @(selected ? "selected" : "")" @onclick="() => ToggleTag(tag.Id)" aria-pressed="@selected">
+                                @tag.Name
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="drawer-section">
+                <label class="form-label fw-semibold" for="entry-note">Note <span class="muted">(optional)</span></label>
+                <textarea id="entry-note" class="form-control" rows="3" maxlength="280" @bind="_note" @bind:event="oninput" placeholder="Anything worth remembering?"></textarea>
                 <div class="muted small text-end">@((_note?.Length ?? 0))/280</div>
             </div>
 
-            <div class="mb-3">
-                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+            <div class="drawer-section">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-1 flex-wrap">
                     <label class="form-label fw-semibold mb-0">Meds / supplements taken</label>
                     @if (ActiveMeds.Count > 0)
                     {
-                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="MarkAllMedsTaken">Mark all taken</button>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="MarkAllMedsTaken">Take all</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ClearMeds">Clear</button>
+                        </div>
                     }
                 </div>
                 @if (ActiveMeds.Count == 0)
@@ -73,8 +97,23 @@
                 }
             </div>
 
-            <div class="d-flex gap-2 justify-content-end">
-                <button class="btn btn-outline-secondary" @onclick="Close" disabled="@Busy">Cancel</button>
+            @if (_confirmClose)
+            {
+                <div class="alert alert-warning" role="alert">
+                    <div class="fw-semibold mb-1">Discard unsaved changes?</div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => _confirmClose = false">Keep editing</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="ConfirmClose">Discard</button>
+                    </div>
+                </div>
+            }
+
+            <div class="d-flex gap-2 justify-content-end flex-wrap">
+                @if (Entry?.UpdatedAt != null)
+                {
+                    <span class="muted small align-self-center me-auto">Last saved @Entry.UpdatedAt.Value.LocalDateTime.ToString("MMM d, h:mm tt")</span>
+                }
+                <button class="btn btn-outline-secondary" @onclick="TryClose" disabled="@Busy">Cancel</button>
                 <button class="btn btn-primary" @onclick="Save" disabled="@Busy">@(Busy ? "Saving..." : "Save entry")</button>
             </div>
         </div>
@@ -86,25 +125,28 @@
     [Parameter] public string Date { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
     [Parameter] public MoodEntry? Entry { get; set; }
     [Parameter] public List<Med> ActiveMeds { get; set; } = [];
+    [Parameter] public List<Tag> AvailableTags { get; set; } = [];
     [Parameter] public bool Busy { get; set; }
     [Parameter] public string? Error { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
-    [Parameter] public EventCallback<(MoodEntry entry, List<Guid> medIds)> OnSave { get; set; }
+    [Parameter] public EventCallback<(MoodEntry entry, List<Guid> medIds, List<Guid> tagIds)> OnSave { get; set; }
 
     private int _mood = 3;
     private string? _note;
     private HashSet<Guid> _selectedMedIds = new();
+    private HashSet<Guid> _selectedTagIds = new();
     private string? _loadedKey;
+    private bool _wasShown;
+    private bool _confirmClose;
+    private string _initialSnapshot = "";
 
     private string DateLabel => DateOnly.TryParse(Date, out var d)
         ? d.ToDateTime(TimeOnly.MinValue).ToString("dddd, MMMM d, yyyy")
         : Date;
 
-    private bool _wasShown;
-
     protected override void OnParametersSet()
     {
-        var key = $"{Show}:{Date}:{Entry?.Id}:{Entry?.UpdatedAt}";
+        var key = $"{Show}:{Date}:{Entry?.Id}:{Entry?.UpdatedAt}:{AvailableTags.Count}";
         if (key == _loadedKey) return;
         _loadedKey = key;
         if (!Show) return;
@@ -112,6 +154,9 @@
         _mood = Entry?.Mood ?? 3;
         _note = Entry?.Note;
         _selectedMedIds = Entry?.MedIdsTaken?.ToHashSet() ?? new HashSet<Guid>();
+        _selectedTagIds = Entry?.TagIds?.ToHashSet() ?? new HashSet<Guid>();
+        _confirmClose = false;
+        _initialSnapshot = Snapshot();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -127,6 +172,8 @@
         }
     }
 
+    private void SetMood(int value) { _mood = value; _confirmClose = false; }
+
     private void ToggleMed(Guid medId, ChangeEventArgs e)
     {
         var isChecked = e.Value is bool b && b;
@@ -134,10 +181,17 @@
         else _selectedMedIds.Remove(medId);
     }
 
-    private void MarkAllMedsTaken()
+    private void ToggleTag(Guid tagId)
     {
-        _selectedMedIds = ActiveMeds.Select(m => m.Id).ToHashSet();
+        if (_selectedTagIds.Contains(tagId)) _selectedTagIds.Remove(tagId);
+        else _selectedTagIds.Add(tagId);
     }
+
+    private void MarkAllMedsTaken() => _selectedMedIds = ActiveMeds.Select(m => m.Id).ToHashSet();
+    private void ClearMeds() => _selectedMedIds.Clear();
+
+    private string Snapshot() => $"{_mood}|{_note?.Trim()}|{string.Join(",", _selectedMedIds.OrderBy(x => x))}|{string.Join(",", _selectedTagIds.OrderBy(x => x))}";
+    private bool IsDirty => Snapshot() != _initialSnapshot;
 
     private async Task Save()
     {
@@ -145,14 +199,28 @@
         entry.EntryDate = Date;
         entry.Mood = _mood;
         entry.Note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim();
-        await OnSave.InvokeAsync((entry, _selectedMedIds.ToList()));
+        await OnSave.InvokeAsync((entry, _selectedMedIds.ToList(), _selectedTagIds.ToList()));
     }
 
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Escape")
-            await Close();
+        if (e.Key == "Escape") await TryClose();
     }
 
-    private async Task Close() => await OnClose.InvokeAsync();
+    private async Task TryClose()
+    {
+        if (Busy) return;
+        if (IsDirty && !_confirmClose)
+        {
+            _confirmClose = true;
+            return;
+        }
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task ConfirmClose()
+    {
+        _confirmClose = false;
+        await OnClose.InvokeAsync();
+    }
 }

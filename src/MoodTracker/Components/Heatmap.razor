@@ -13,50 +13,53 @@
         </div>
     </div>
 
-    <div class="heatmap-legend muted small">
+    <div class="heatmap-legend muted small" aria-label="Mood legend">
         <span>Less</span>
         @foreach (var level in MoodLevel.All)
         {
             <span class="legend-swatch" style="background:@level.Color" title="@level.Label"></span>
         }
         <span>More</span>
+        <span class="muted small" style="margin-left:.35rem;">(Awful ? Great)</span>
     </div>
 
-    <div class="heatmap-grid" style="grid-template-columns: repeat(@_weeks.Count, 14px);">
-        @foreach (var week in _weeks)
-        {
-            <div class="heatmap-week">
-                @foreach (var day in week)
-                {
-                    if (day == null)
+    <div class="heatmap-scroll">
+        <div class="heatmap-grid" style="grid-template-columns: repeat(@_weeks.Count, 14px);">
+            @foreach (var week in _weeks)
+            {
+                <div class="heatmap-week">
+                    @foreach (var day in week)
                     {
-                        <span class="heat-cell empty"></span>
+                        if (day == null)
+                        {
+                            <span class="heat-cell empty" aria-hidden="true"></span>
+                        }
+                        else
+                        {
+                            var date = day.Value;
+                            var key = date.ToString("yyyy-MM-dd");
+                            EntriesByDate.TryGetValue(key, out var entry);
+                            var color = MoodLevel.ColorFor(entry?.Mood);
+                            var isToday = key == Today;
+                            var label = entry == null
+                                ? $"{key}: no entry"
+                                : $"{key}: {MoodLevel.Get(entry.Mood).Label}";
+                            <button class="heat-cell @(isToday ? "today" : "")"
+                                    style="background:@color"
+                                    title="@label"
+                                    aria-label="@label"
+                                    @onclick="() => OnDaySelected.InvokeAsync(key)"></button>
+                        }
                     }
-                    else
-                    {
-                        var date = day.Value;
-                        var key = date.ToString("yyyy-MM-dd");
-                        EntriesByDate.TryGetValue(key, out var entry);
-                        var color = MoodLevel.ColorFor(entry?.Mood);
-                        var isToday = key == Today;
-                        var label = entry == null
-                            ? $"{key}: no entry"
-                            : $"{key}: {MoodLevel.Get(entry.Mood).Label} {MoodLevel.Get(entry.Mood).Emoji}";
-                        <button class="heat-cell @(isToday ? "today" : "")"
-                                style="background:@color"
-                                title="@label"
-                                aria-label="@label"
-                                @onclick="() => OnDaySelected.InvokeAsync(key)"></button>
-                    }
-                }
-            </div>
-        }
-    </div>
-    <div class="heatmap-months muted small">
-        @foreach (var m in _monthLabels)
-        {
-            <span style="grid-column:@m.Col">@m.Name</span>
-        }
+                </div>
+            }
+        </div>
+        <div class="heatmap-months muted small">
+            @foreach (var m in _monthLabels)
+            {
+                <span style="grid-column:@m.Col">@m.Name</span>
+            }
+        </div>
     </div>
 </div>
 
@@ -86,13 +89,10 @@
         _monthLabels.Clear();
         var start = new DateOnly(Year, 1, 1);
         var end = new DateOnly(Year, 12, 31);
-
-        // align to Sunday
         var cursor = start.AddDays(-(int)start.DayOfWeek);
         var week = new List<DateOnly?>();
         int weekIndex = 1;
         int lastMonth = 0;
-
         while (cursor <= end || week.Count > 0)
         {
             if (cursor.Year == Year && cursor >= start && cursor <= end)
@@ -104,15 +104,8 @@
                     lastMonth = cursor.Month;
                 }
             }
-            else if (cursor < start)
-            {
-                week.Add(null);
-            }
-            else
-            {
-                // past end of year; pad remaining days of week
-                if (week.Count > 0) week.Add(null);
-            }
+            else if (cursor < start) { week.Add(null); }
+            else { if (week.Count > 0) week.Add(null); }
 
             if (week.Count == 7)
             {
@@ -120,16 +113,11 @@
                 week = new List<DateOnly?>();
                 weekIndex++;
             }
-
             cursor = cursor.AddDays(1);
             if (cursor > end && week.Count == 0) break;
         }
     }
 
     private async Task PrevYear() => await YearChanged.InvokeAsync(Year - 1);
-    private async Task NextYear()
-    {
-        if (Year < DateTime.Today.Year)
-            await YearChanged.InvokeAsync(Year + 1);
-    }
+    private async Task NextYear() { if (Year < DateTime.Today.Year) await YearChanged.InvokeAsync(Year + 1); }
 }

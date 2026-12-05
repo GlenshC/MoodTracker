@@ -1,4 +1,4 @@
-﻿@page "/"
+@page "/"
 @inject SupabaseAuthService Auth
 @inject MoodDataService Data
 @inject SupabaseOptions Options
@@ -9,45 +9,105 @@
 
 @if (!Auth.IsAuthenticated)
 {
-    <div class="card-soft">
-        <h1>MoodTracker</h1>
-        <p class="muted">Sign in to track your mood and daily meds.</p>
-        <a class="btn btn-primary" href="login">Sign in</a>
+    <div class="auth-wrap">
+        <div class="card-soft auth-card">
+            <div class="auth-brand">
+                <span class="brand-mark" aria-hidden="true">?</span>
+                <span class="brand-wordmark">MoodTracker</span>
+            </div>
+            <h1>Your calm daily check-in</h1>
+            <p class="muted">Track mood and meds in under 30 seconds. Private, simple, and honest.</p>
+            <a class="btn btn-primary" href="login">Sign in</a>
+        </div>
     </div>
 }
 else
 {
-    <div class="dashboard">
+    <div class="dashboard stack">
         <div class="page-header">
             <div>
                 <h1 class="mb-1">Dashboard</h1>
-                <p class="muted mb-0">Your year at a glance. Local day: @TodayLabel</p>
+                <p class="muted mb-0">A gentle look at your day and your year. Local day: @TodayLabel</p>
             </div>
             <button class="btn btn-primary" @onclick="OpenToday">Check in today</button>
         </div>
 
         @if (!string.IsNullOrWhiteSpace(_error))
         {
-            <div class="alert alert-danger">@_error</div>
+            <div class="alert alert-danger" role="alert">@_error</div>
         }
         @if (!string.IsNullOrWhiteSpace(_status))
         {
-            <div class="alert alert-success">@_status</div>
+            <div class="alert alert-success" role="status" aria-live="polite">@_status</div>
         }
 
         @if (_loading)
         {
-            <div class="loading-state">Loading your data...</div>
+            <div class="card-soft loading-state">Loading your data...</div>
         }
         else
         {
+            @if (_showOnboarding)
+            {
+                <div class="card-soft">
+                    <div class="onboarding-steps" aria-label="Onboarding progress">
+                        <span class="step-dot @(_onboardingStep == 1 ? "active" : "")"></span>
+                        <span class="step-dot @(_onboardingStep == 2 ? "active" : "")"></span>
+                        <span class="step-dot @(_onboardingStep == 3 ? "active" : "")"></span>
+                    </div>
+                    @if (_onboardingStep == 1)
+                    {
+                        <h2 class="section-title">Welcome. What do you want to track?</h2>
+                        <p class="muted">Mood is always tracked. You can also track meds or supplements (optional).</p>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <button class="btn btn-primary" @onclick="() => _onboardingStep = 2">Add meds/supplements</button>
+                            <button class="btn btn-outline-secondary" @onclick="() => _onboardingStep = 3">Skip for now</button>
+                        </div>
+                    }
+                    else if (_onboardingStep == 2)
+                    {
+                        <h2 class="section-title">Add your first med (optional)</h2>
+                        <p class="muted">You can add more later on the Meds page.</p>
+                        <div class="inline-fields">
+                            <div class="field">
+                                <label class="form-label">Name</label>
+                                <input class="form-control" @bind="_onboardMedName" placeholder="e.g. Vitamin D" />
+                            </div>
+                            <div class="field">
+                                <label class="form-label">Dose <span class="muted">(optional)</span></label>
+                                <input class="form-control" @bind="_onboardMedDose" placeholder="e.g. 2000 IU" />
+                            </div>
+                            <button class="btn btn-primary" @onclick="SaveOnboardingMedAsync" disabled="@_busy">Add</button>
+                            <button class="btn btn-outline-secondary" @onclick="() => _onboardingStep = 3">Skip</button>
+                        </div>
+                        @if (_onboardMedsAdded > 0)
+                        {
+                            <p class="muted small mt-2 mb-0">@_onboardMedsAdded med(s) added.</p>
+                        }
+                    }
+                    else
+                    {
+                        <h2 class="section-title">Set a gentle reminder (optional)</h2>
+                        <p class="muted">Reminders are best-effort and only work while the app is open.</p>
+                        <div class="inline-fields">
+                            <div class="field">
+                                <label class="form-label">Reminder time</label>
+                                <input class="form-control" type="time" @bind="_onboardReminderTime" />
+                            </div>
+                            <button class="btn btn-primary" @onclick="CompleteOnboardingAsync" disabled="@_busy">Save & finish</button>
+                            <button class="btn btn-outline-secondary" @onclick="SkipOnboardingAsync" disabled="@_busy">Skip</button>
+                        </div>
+                    }
+                </div>
+            }
+
             @if (_todayEntry == null)
             {
-                <div class="card-soft quick-log mb-3">
+                <div class="card-soft quick-log">
                     <div class="quick-log-header">
                         <div>
                             <strong>You haven't checked in today.</strong>
-                            <div class="muted small">Pick a mood and save — under 30 seconds.</div>
+                            <div class="muted small">Pick a mood and save � under 30 seconds.</div>
                         </div>
                         <button class="btn btn-sm btn-outline-secondary" @onclick="OpenToday">Full entry</button>
                     </div>
@@ -55,7 +115,7 @@ else
                         @foreach (var m in MoodLevel.All)
                         {
                             var selected = _quickMood == m.Value;
-                            <button type="button" class="mood-btn @(selected ? "selected" : "")" style="--mood-color:@m.Color" @onclick="() => _quickMood = m.Value" aria-pressed="@selected">
+                            <button type="button" class="mood-btn @(selected ? "selected" : "")" style="--mood-color:@m.Color" @onclick="() => _quickMood = m.Value" aria-pressed="@selected" aria-label="@m.Label">
                                 <span class="mood-emoji">@m.Emoji</span>
                                 <span class="mood-label">@m.Label</span>
                             </button>
@@ -68,68 +128,80 @@ else
                             <span>Mark all active meds/supplements as taken (@_activeMeds.Count)</span>
                         </label>
                     }
-                    <div class="mt-3 d-flex gap-2 align-items-center">
+                    <div class="mt-3 d-flex gap-2 align-items-center flex-wrap">
                         <button class="btn btn-primary" @onclick="QuickSaveAsync" disabled="@_quickSaving">@(_quickSaving ? "Saving..." : "Save today's check-in")</button>
-                        <span class="muted small">You can add a note/details later.</span>
+                        <span class="muted small">You can add context, a note, or details later.</span>
                     </div>
                 </div>
             }
             else
             {
+                <div class="status-strip" role="status" aria-live="polite">
+                    <div><strong>You're checked in today.</strong> <span class="muted">A small habit, done.</span></div>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="OpenToday">Edit entry</button>
+                </div>
+
                 <div class="today-card card-soft">
                     <div class="today-card-left">
-                        <div class="today-mood" style="background:@MoodLevel.ColorFor(_todayEntry.Mood)">
-                            @MoodLevel.Get(_todayEntry.Mood).Emoji
-                        </div>
+                        <div class="today-mood" style="background:@MoodLevel.ColorFor(_todayEntry.Mood)">@MoodLevel.Get(_todayEntry.Mood).Emoji</div>
                         <div>
                             <div class="fw-semibold">Today: @MoodLevel.Get(_todayEntry.Mood).Label</div>
-                            <div class="muted small">
-                                @(_todayEntry.MedIdsTaken.Count) med(s) logged
-                                @if (!string.IsNullOrWhiteSpace(_todayEntry.Note)) { <span> · has note</span> }
+                            <div class="meta-line">
+                                <span>@_todayEntry.MedIdsTaken.Count med(s) logged</span>
+                                @if (_todayEntry.TagIds.Count > 0) { <span>� @_todayEntry.TagIds.Count tag(s)</span> }
+                                @if (!string.IsNullOrWhiteSpace(_todayEntry.Note)) { <span>� has note</span> }
                             </div>
+                            @if (_todayEntry.TagIds.Count > 0)
+                            {
+                                <div class="chip-row mt-2">
+                                    @foreach (var tag in _tags.Where(t => _todayEntry.TagIds.Contains(t.Id)).Take(6))
+                                    {
+                                        <span class="chip static selected">@tag.Name</span>
+                                    }
+                                </div>
+                            }
                         </div>
                     </div>
-                    <button class="btn btn-outline-secondary btn-sm" @onclick="OpenToday">Edit</button>
                 </div>
             }
 
-            <div class="card-soft mt-3">
+            <div class="card-soft">
                 <Heatmap Year="_year" YearChanged="OnYearChanged" EntriesByDate="_entriesByDate" OnDaySelected="OpenDay" />
             </div>
 
-            <div class="insights-grid mt-3">
+            <div class="insights-grid">
                 <div class="stat-card card-soft">
                     <div class="stat-label">Current streak</div>
                     <div class="stat-value">@_currentStreak</div>
                     <div class="muted small">day(s)</div>
                 </div>
                 <div class="stat-card card-soft">
-                    <div class="stat-label">Longest streak</div>
+                    <div class="stat-label">Best streak</div>
                     <div class="stat-value">@_longestStreak</div>
                     <div class="muted small">day(s)</div>
                 </div>
                 <div class="stat-card card-soft">
                     <div class="stat-label">30-day mood avg</div>
-                    <div class="stat-value">@(_avg30d?.ToString("0.0") ?? "—")</div>
-                    <div class="muted small">@(_avg30d.HasValue ? MoodLevel.Get((int)Math.Round(_avg30d.Value)).Label : "No data")</div>
+                    <div class="stat-value">@(_avg30d?.ToString("0.0") ?? "-")</div>
+                    <div class="muted small">@(_avg30d.HasValue ? MoodLevel.Get((int)Math.Round(_avg30d.Value)).Label : "No data yet")</div>
                 </div>
                 <div class="stat-card card-soft">
                     <div class="stat-label">Med adherence (30d)</div>
-                    <div class="stat-value">@(_adherence30d.HasValue ? $"{_adherence30d:0}%" : "—")</div>
+                    <div class="stat-value">@(_adherence30d.HasValue ? $"{_adherence30d:0}%" : "-")</div>
                     <div class="muted small">@_adherenceDetail</div>
                 </div>
             </div>
 
-            <div class="charts-grid mt-3">
+            <div class="charts-grid">
                 <div class="card-soft">
-                    <h2 class="section-title">Mood trend (last 30 days)</h2>
+                    <h2 class="section-title">Mood trend (last 30 logged days)</h2>
                     @if (_trend.Count == 0)
                     {
-                        <p class="muted mb-0">No entries in the last 30 days yet.</p>
+                        <p class="muted mb-0">No entries in the last 30 days yet. Your first check-in will start the story.</p>
                     }
                     else
                     {
-                        <div class="trend-chart">
+                        <div class="trend-chart" aria-label="Mood trend chart">
                             @foreach (var point in _trend)
                             {
                                 var pct = (point.Mood / 5.0) * 100.0;
@@ -141,27 +213,73 @@ else
                                 </div>
                             }
                         </div>
-                        <div class="muted small mt-2">Most common mood: <strong>@_mostCommonMood</strong> · Days logged this year: <strong>@_entriesByDate.Count</strong></div>
+                        <div class="muted small mt-2">Most common mood this year: <strong>@_mostCommonMood</strong> � Check-ins this month: <strong>@_checkinsThisMonth</strong></div>
                     }
                 </div>
                 <div class="card-soft">
-                    <h2 class="section-title">Adherence (last 30 days)</h2>
-                    @if (_activeMeds.Count == 0)
+                    <h2 class="section-title">Context patterns</h2>
+                    @if (_topPositiveTags.Count == 0 && _topNegativeTags.Count == 0)
                     {
-                        <p class="muted mb-0">No active meds to track. Add some on the <a href="meds">Meds</a> page.</p>
+                        <p class="muted mb-0">Not enough tagged entries yet. Add context tags when you check in to see simple patterns.</p>
                     }
                     else
                     {
-                        <div class="adherence-summary">
-                            <div class="adherence-big">@(_adherence30d.HasValue ? $"{_adherence30d:0}%" : "—")</div>
-                            <div class="muted">@_adherenceDetail</div>
-                            <div class="adherence-bar-bg mt-3">
-                                <div class="adherence-bar-fill" style="width:@((_adherence30d ?? 0).ToString("0"))%"></div>
+                        <div class="mb-2">
+                            <div class="fw-semibold small">More common on good/great days</div>
+                            <div class="chip-row mt-1">
+                                @if (_topPositiveTags.Count == 0) { <span class="muted small">Not enough data yet.</span> }
+                                @foreach (var t in _topPositiveTags) { <span class="chip static selected">@t</span> }
                             </div>
-                            <div class="muted small mt-3">Based on active daily meds and entries logged in the last 30 days.</div>
                         </div>
+                        <div>
+                            <div class="fw-semibold small">More common on tough days</div>
+                            <div class="chip-row mt-1">
+                                @if (_topNegativeTags.Count == 0) { <span class="muted small">Not enough data yet.</span> }
+                                @foreach (var t in _topNegativeTags) { <span class="chip static">@t</span> }
+                            </div>
+                        </div>
+                        <p class="muted small mt-3 mb-0">Simple counts, not diagnoses.</p>
                     }
                 </div>
+            </div>
+
+            <div class="card-soft">
+                <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+                    <h2 class="section-title mb-0">Recent entries</h2>
+                    <a class="btn btn-sm btn-outline-secondary" href="history">View history</a>
+                </div>
+                @if (_recentEntries.Count == 0)
+                {
+                    <p class="muted mb-0">No entries yet. Your first check-in will appear here.</p>
+                }
+                else
+                {
+                    <div class="entry-list">
+                        @foreach (var entry in _recentEntries)
+                        {
+                            <div class="entry-row">
+                                <div class="entry-main">
+                                    <div class="entry-mood-dot" style="background:@MoodLevel.ColorFor(entry.Mood)">@MoodLevel.Get(entry.Mood).Emoji</div>
+                                    <div style="min-width:0;">
+                                        <div class="entry-title">@FormatDate(entry.EntryDate) � @MoodLevel.Get(entry.Mood).Label</div>
+                                        @if (!string.IsNullOrWhiteSpace(entry.Note))
+                                        {
+                                            <div class="entry-note">@entry.Note</div>
+                                        }
+                                        <div class="entry-meta">
+                                            <span class="pill">@entry.MedIdsTaken.Count med(s)</span>
+                                            @foreach (var tag in _tags.Where(t => entry.TagIds.Contains(t.Id)).Take(3))
+                                            {
+                                                <span class="pill">@tag.Name</span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => OpenDay(entry.EntryDate)">Edit</button>
+                            </div>
+                        }
+                    </div>
+                }
             </div>
         }
     </div>
@@ -170,6 +288,7 @@ else
                 Date="_modalDate"
                 Entry="_modalEntry"
                 ActiveMeds="_activeMeds"
+                AvailableTags="_activeTags"
                 Busy="_saving"
                 Error="_modalError"
                 OnClose="CloseModal"
@@ -177,7 +296,11 @@ else
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "date")] public string? DateQuery { get; set; }
+
     private bool _loading = true;
+    private string? _handledDateQuery;
+    private bool _busy;
     private bool _saving;
     private string? _error;
     private string? _status;
@@ -186,30 +309,40 @@ else
 
     private List<Med> _meds = [];
     private List<Med> _activeMeds = [];
+    private List<Tag> _tags = [];
+    private List<Tag> _activeTags = [];
     private List<MoodEntry> _entries = [];
     private List<MoodEntry> _allEntriesForInsights = [];
+    private List<MoodEntry> _recentEntries = [];
     private List<string> _allEntryDates = [];
     private Dictionary<string, MoodEntry> _entriesByDate = new();
     private MoodEntry? _todayEntry;
 
-    // modal
     private bool _modalOpen;
     private string _modalDate = TodayStr();
     private MoodEntry? _modalEntry;
 
-    // quick log
     private int _quickMood = 3;
     private bool _quickAllMeds;
     private bool _quickSaving;
 
-    // insights
     private int _currentStreak;
     private int _longestStreak;
     private double? _avg30d;
     private double? _adherence30d;
     private string _adherenceDetail = "No data";
-    private string _mostCommonMood = "—";
+    private string _mostCommonMood = "-";
+    private int _checkinsThisMonth;
     private List<(string Date, string ShortLabel, int Mood)> _trend = new();
+    private List<string> _topPositiveTags = new();
+    private List<string> _topNegativeTags = new();
+
+    private bool _showOnboarding;
+    private int _onboardingStep = 1;
+    private string _onboardMedName = "";
+    private string? _onboardMedDose;
+    private int _onboardMedsAdded;
+    private TimeOnly? _onboardReminderTime = new TimeOnly(20, 0);
 
     private static string TodayStr() => DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
     private string TodayLabel => DateTime.Today.ToString("dddd, MMM d, yyyy");
@@ -219,6 +352,21 @@ else
         if (!Auth.IsAuthenticated) return;
         if (!Options.IsConfigured) { _loading = false; return; }
         await LoadAsync();
+        HandleDateQuery();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_loading) return;
+        HandleDateQuery();
+    }
+
+    private void HandleDateQuery()
+    {
+        if (string.IsNullOrWhiteSpace(DateQuery) || !DateOnly.TryParse(DateQuery, out _)) return;
+        if (string.Equals(_handledDateQuery, DateQuery, StringComparison.Ordinal)) return;
+        _handledDateQuery = DateQuery;
+        OpenDay(DateQuery!);
     }
 
     private async Task LoadAsync()
@@ -228,11 +376,19 @@ else
         try
         {
             _meds = await Data.GetMedsAsync(activeOnly: false);
-            _activeMeds = _meds.Where(m => m.Active).OrderBy(m => m.Name).ToList();
+            _activeMeds = _meds.Where(m => m.Active).OrderBy(m => m.SortOrder).ThenBy(m => m.Name).ToList();
+            try
+            {
+                await Data.EnsureDefaultTagsAsync();
+                _tags = await Data.GetTagsAsync(activeOnly: false);
+                _activeTags = _tags.Where(t => t.Active).ToList();
+            }
+            catch { _tags = []; _activeTags = []; }
+
             _entries = await Data.GetEntriesAsync(_year);
             _entriesByDate = _entries.ToDictionary(e => e.EntryDate);
+            _recentEntries = await Data.GetRecentEntriesAsync(7);
 
-            // Load adjacent year for 30-day continuity.
             _allEntriesForInsights = new List<MoodEntry>(_entries);
             var prevYear = _year - 1;
             if (prevYear >= DateTime.Today.Year - 5)
@@ -240,7 +396,6 @@ else
                 var prev = await Data.GetEntriesAsync(prevYear);
                 _allEntriesForInsights.AddRange(prev);
             }
-            // Ensure today is present for insights/current-year view.
             _todayEntry = _entriesByDate.TryGetValue(TodayStr(), out var t) ? t : await Data.GetEntryByDateAsync(TodayStr());
             if (_todayEntry != null)
             {
@@ -250,91 +405,63 @@ else
                     _allEntriesForInsights.Add(_todayEntry);
             }
 
-            // All-time dates for accurate streaks.
             _allEntryDates = await Data.GetAllEntryDatesAsync();
-            if (_todayEntry != null && !_allEntryDates.Contains(_todayEntry.EntryDate))
-                _allEntryDates.Add(_todayEntry.EntryDate);
+            if (_todayEntry != null && !_allEntryDates.Contains(_todayEntry.EntryDate)) _allEntryDates.Add(_todayEntry.EntryDate);
+
+            var settings = await Data.GetSettingsAsync();
+            _showOnboarding = !settings.OnboardingCompleted && _allEntryDates.Count == 0 && _meds.Count == 0;
+            if (settings.ReminderEnabled && TimeOnly.TryParse(settings.ReminderTimeLocal, out var rt)) _onboardReminderTime = rt;
 
             ComputeInsights();
-            await TryReminderAsync();
+            await TryReminderAsync(settings);
         }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-        finally
-        {
-            _loading = false;
-        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
     }
 
-    private async Task OnYearChanged(int year)
-    {
-        _year = year;
-        await LoadAsync();
-    }
-
+    private async Task OnYearChanged(int year) { _year = year; await LoadAsync(); }
     private void OpenToday() => OpenDay(TodayStr());
-
     private void OpenDay(string date)
     {
         _modalDate = date;
         _entriesByDate.TryGetValue(date, out _modalEntry);
+        if (_modalEntry == null) _modalEntry = _recentEntries.FirstOrDefault(e => e.EntryDate == date);
         _modalError = null;
         _status = null;
         _modalOpen = true;
     }
+    private void CloseModal() { _modalOpen = false; _modalError = null; }
 
-    private void CloseModal()
+    private async Task SaveEntryAsync((MoodEntry entry, List<Guid> medIds, List<Guid> tagIds) payload)
     {
-        _modalOpen = false;
-        _modalError = null;
-    }
-
-    private async Task SaveEntryAsync((MoodEntry entry, List<Guid> medIds) payload)
-    {
-        _saving = true;
-        _modalError = null;
+        _saving = true; _modalError = null;
         try
         {
-            var saved = await Data.UpsertEntryAsync(payload.entry, payload.medIds);
+            var saved = await Data.UpsertEntryAsync(payload.entry, payload.medIds, payload.tagIds);
             if (saved == null) throw new InvalidOperationException("Save returned no data.");
             ApplySavedEntry(saved);
             _modalOpen = false;
-            _status = $"Saved entry for {saved.EntryDate}.";
+            _status = $"Saved entry for {FormatDate(saved.EntryDate)}.";
         }
-        catch (Exception ex)
-        {
-            _modalError = ex.Message;
-        }
-        finally
-        {
-            _saving = false;
-        }
+        catch (Exception ex) { _modalError = ex.Message; }
+        finally { _saving = false; }
     }
 
     private async Task QuickSaveAsync()
     {
-        _quickSaving = true;
-        _error = _status = null;
+        _quickSaving = true; _error = _status = null;
         try
         {
             var entry = new MoodEntry { EntryDate = TodayStr(), Mood = _quickMood };
             var medIds = _quickAllMeds ? _activeMeds.Select(m => m.Id).ToList() : new List<Guid>();
-            var saved = await Data.UpsertEntryAsync(entry, medIds);
+            var saved = await Data.UpsertEntryAsync(entry, medIds, new List<Guid>());
             if (saved == null) throw new InvalidOperationException("Save returned no data.");
             ApplySavedEntry(saved);
             _quickAllMeds = false;
             _status = "Today's check-in saved.";
         }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-        finally
-        {
-            _quickSaving = false;
-        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _quickSaving = false; }
     }
 
     private void ApplySavedEntry(MoodEntry saved)
@@ -344,132 +471,141 @@ else
         if (idx >= 0) _entries[idx] = saved; else _entries.Add(saved);
         _entries = _entries.OrderBy(e => e.EntryDate).ToList();
         if (saved.EntryDate == TodayStr()) _todayEntry = saved;
-        if (!_allEntriesForInsights.Any(e => e.EntryDate == saved.EntryDate))
-            _allEntriesForInsights.Add(saved);
-        else
-        {
-            var i = _allEntriesForInsights.FindIndex(e => e.EntryDate == saved.EntryDate);
-            if (i >= 0) _allEntriesForInsights[i] = saved;
-        }
+        var i2 = _recentEntries.FindIndex(e => e.EntryDate == saved.EntryDate);
+        if (i2 >= 0) _recentEntries[i2] = saved; else _recentEntries.Insert(0, saved);
+        _recentEntries = _recentEntries.OrderByDescending(e => e.EntryDate).Take(7).ToList();
+        var i3 = _allEntriesForInsights.FindIndex(e => e.EntryDate == saved.EntryDate);
+        if (i3 >= 0) _allEntriesForInsights[i3] = saved; else _allEntriesForInsights.Add(saved);
         if (!_allEntryDates.Contains(saved.EntryDate)) _allEntryDates.Add(saved.EntryDate);
+        _showOnboarding = false;
         ComputeInsights();
     }
 
-    private async Task TryReminderAsync()
+    private async Task SaveOnboardingMedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_onboardMedName)) return;
+        _busy = true; _error = null;
+        try
+        {
+            await Data.SaveMedAsync(new Med { Name = _onboardMedName.Trim(), Dose = string.IsNullOrWhiteSpace(_onboardMedDose) ? null : _onboardMedDose.Trim() });
+            _onboardMedName = ""; _onboardMedDose = null; _onboardMedsAdded++;
+            _meds = await Data.GetMedsAsync(activeOnly: false);
+            _activeMeds = _meds.Where(m => m.Active).OrderBy(m => m.SortOrder).ThenBy(m => m.Name).ToList();
+            _onboardingStep = 3;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task CompleteOnboardingAsync()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            var settings = await Data.GetSettingsAsync();
+            settings.OnboardingCompleted = true;
+            if (_onboardReminderTime.HasValue)
+            {
+                settings.ReminderEnabled = true;
+                settings.ReminderTimeLocal = _onboardReminderTime.Value.ToString("HH:mm");
+            }
+            await Data.SaveSettingsAsync(settings);
+            _showOnboarding = false;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task SkipOnboardingAsync()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            var settings = await Data.GetSettingsAsync();
+            settings.OnboardingCompleted = true;
+            await Data.SaveSettingsAsync(settings);
+            _showOnboarding = false;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task TryReminderAsync(UserSettings settings)
     {
         try
         {
             if (_todayEntry != null) return;
-            var settings = await Data.GetSettingsAsync();
             if (!settings.ReminderEnabled || string.IsNullOrWhiteSpace(settings.ReminderTimeLocal)) return;
             if (!TimeOnly.TryParse(settings.ReminderTimeLocal, out var reminderTime)) return;
             var now = TimeOnly.FromDateTime(DateTime.Now);
             if (now < reminderTime) return;
-
             var key = $"moodtracker.reminded.{TodayStr()}";
             var already = await JS.InvokeAsync<string?>("moodApp.get", key);
             if (already == "1") return;
-
             var permission = await JS.InvokeAsync<string>("moodApp.getNotificationPermission");
             if (permission != "granted") return;
-
-            var shown = await JS.InvokeAsync<bool>("moodApp.showNotification", "MoodTracker reminder", "You haven't checked in today. Take 30 seconds to log your mood.");
-            if (shown)
-                await JS.InvokeVoidAsync("moodApp.set", key, "1");
+            var shown = await JS.InvokeAsync<bool>("moodApp.showNotification", "MoodTracker reminder", "A gentle nudge: take 30 seconds to log your mood.");
+            if (shown) await JS.InvokeVoidAsync("moodApp.set", key, "1");
         }
-        catch
-        {
-            // Best-effort reminder; ignore failures.
-        }
+        catch { }
     }
 
     private void ComputeInsights()
     {
-        // Streaks: prefer all-time entry dates (lightweight query) for accuracy.
-        var dateStrings = _allEntryDates.Count > 0
-            ? _allEntryDates
-            : (_allEntriesForInsights.Count > 0 ? _allEntriesForInsights : _entries).Select(e => e.EntryDate);
-
+        var dateStrings = _allEntryDates.Count > 0 ? _allEntryDates : _allEntriesForInsights.Select(e => e.EntryDate);
         var dates = dateStrings
             .Select(d => DateOnly.TryParse(d, out var dt) ? dt : (DateOnly?)null)
-            .Where(d => d.HasValue)
-            .Select(d => d!.Value)
-            .Distinct()
-            .OrderBy(d => d)
-            .ToList();
+            .Where(d => d.HasValue).Select(d => d!.Value).Distinct().OrderBy(d => d).ToList();
 
-        _longestStreak = 0;
-        var run = 0;
-        DateOnly? prev = null;
+        _longestStreak = 0; var run = 0; DateOnly? prev = null;
         foreach (var d in dates)
         {
-            if (prev.HasValue && d == prev.Value.AddDays(1)) run++;
-            else run = 1;
+            if (prev.HasValue && d == prev.Value.AddDays(1)) run++; else run = 1;
             if (run > _longestStreak) _longestStreak = run;
             prev = d;
         }
-
-        // current streak counts back from today (or yesterday if today missing)
         var today = DateOnly.FromDateTime(DateTime.Today);
         var set = dates.ToHashSet();
         _currentStreak = 0;
         var cursor = today;
         if (!set.Contains(cursor)) cursor = today.AddDays(-1);
-        while (set.Contains(cursor))
-        {
-            _currentStreak++;
-            cursor = cursor.AddDays(-1);
-        }
-        // if today not logged, only count if streak is from yesterday; spec says "days checked in" streak
-        if (!set.Contains(today) && _currentStreak > 0)
-        {
-            // keep it, but it's up to yesterday
-        }
+        while (set.Contains(cursor)) { _currentStreak++; cursor = cursor.AddDays(-1); }
         if (!set.Contains(today) && !set.Contains(today.AddDays(-1))) _currentStreak = 0;
 
-        // 30-day avg + trend
         var from = today.AddDays(-29);
         var last30 = _allEntriesForInsights
             .Select(e => (ok: DateOnly.TryParse(e.EntryDate, out var d), d, e))
             .Where(x => x.ok && x.d >= from && x.d <= today)
-            .OrderBy(x => x.d)
-            .GroupBy(x => x.d) // guard against duplicates
-            .Select(g => g.Last())
-            .ToList();
+            .OrderBy(x => x.d).GroupBy(x => x.d).Select(g => g.Last()).ToList();
         _avg30d = last30.Count > 0 ? last30.Average(x => x.e.Mood) : null;
         _trend = last30.Select(x => (x.d.ToString("yyyy-MM-dd"), x.d.ToString("MM/dd"), x.e.Mood)).ToList();
 
-        // most common mood (year)
-        _mostCommonMood = _entries.Count == 0
-            ? "—"
-            : MoodLevel.Get(_entries.GroupBy(e => e.Mood).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key).Label;
+        _mostCommonMood = _entries.Count == 0 ? "-" : MoodLevel.Get(_entries.GroupBy(e => e.Mood).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key).Label;
+        var monthStart = new DateOnly(today.Year, today.Month, 1).ToString("yyyy-MM-dd");
+        var monthEnd = new DateOnly(today.Year, today.Month, DateTime.DaysInMonth(today.Year, today.Month)).ToString("yyyy-MM-dd");
+        _checkinsThisMonth = _allEntriesForInsights.Count(e => string.Compare(e.EntryDate, monthStart, StringComparison.Ordinal) >= 0 && string.Compare(e.EntryDate, monthEnd, StringComparison.Ordinal) <= 0);
 
-        // adherence 30d: for each day in last 30 days that has an entry, compare taken vs active meds count at time (approx: current active meds)
-        if (_activeMeds.Count == 0)
-        {
-            _adherence30d = null;
-            _adherenceDetail = "No active meds";
-        }
+        if (_activeMeds.Count == 0) { _adherence30d = null; _adherenceDetail = "No active meds"; }
         else
         {
             var activeIds = _activeMeds.Select(m => m.Id).ToHashSet();
-            var scheduled = 0;
-            var taken = 0;
-            foreach (var x in last30)
-            {
-                scheduled += activeIds.Count;
-                taken += x.e.MedIdsTaken.Count(id => activeIds.Contains(id));
-            }
-            if (scheduled == 0)
-            {
-                _adherence30d = null;
-                _adherenceDetail = "No entries in last 30 days";
-            }
-            else
-            {
-                _adherence30d = (double)taken / scheduled * 100.0;
-                _adherenceDetail = $"{taken}/{scheduled} doses logged";
-            }
+            var scheduled = 0; var taken = 0;
+            foreach (var x in last30) { scheduled += activeIds.Count; taken += x.e.MedIdsTaken.Count(id => activeIds.Contains(id)); }
+            if (scheduled == 0) { _adherence30d = null; _adherenceDetail = "No entries in last 30 days"; }
+            else { _adherence30d = (double)taken / scheduled * 100.0; _adherenceDetail = $"{taken}/{scheduled} doses logged"; }
         }
+
+        // Tag patterns (simple counts, min threshold)
+        var tagNameById = _tags.ToDictionary(t => t.Id, t => t.Name);
+        var positive = last30.Where(x => x.e.Mood >= 4).SelectMany(x => x.e.TagIds).ToList();
+        var negative = last30.Where(x => x.e.Mood <= 2).SelectMany(x => x.e.TagIds).ToList();
+        _topPositiveTags = positive.Count >= 2
+            ? positive.GroupBy(id => id).OrderByDescending(g => g.Count()).Take(3).Select(g => tagNameById.TryGetValue(g.Key, out var n) ? n : "Tag").ToList()
+            : new();
+        _topNegativeTags = negative.Count >= 2
+            ? negative.GroupBy(id => id).OrderByDescending(g => g.Count()).Take(3).Select(g => tagNameById.TryGetValue(g.Key, out var n) ? n : "Tag").ToList()
+            : new();
     }
+
+    private static string FormatDate(string date) => DateOnly.TryParse(date, out var d) ? d.ToDateTime(TimeOnly.MinValue).ToString("ddd, MMM d") : date;
 }
