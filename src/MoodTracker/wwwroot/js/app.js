@@ -38,7 +38,7 @@ window.moodApp = {
         document.documentElement.setAttribute('data-theme', resolved);
         document.documentElement.style.colorScheme = resolved;
         const meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', resolved === 'dark' ? '#18211c' : '#f7f8f6');
+        if (meta) meta.setAttribute('content', resolved === 'dark' ? '#1B181A' : '#FBF7F4');
     },
     initTheme: () => {
         window.moodApp.applyTheme(localStorage.getItem('moodtracker.theme') || 'system');
