@@ -123,10 +123,19 @@ else
                     </div>
                     @if (_activeMeds.Count > 0)
                     {
-                        <label class="med-check-item mt-3 mb-0">
-                            <input type="checkbox" @bind="_quickAllMeds" />
-                            <span>Mark all active meds/supplements as taken (@_activeMeds.Count)</span>
-                        </label>
+                        <div class="mt-3 d-flex align-items-center gap-2 flex-wrap">
+                            <span class="small fw-semibold">Meds:</span>
+                            <button type="button" class="btn btn-sm @(_quickAllMeds ? "btn-primary" : "btn-outline-secondary")" @onclick="ToggleQuickMedsAll">Take all (@_activeMeds.Count)</button>
+                            @if (_quickAllMeds)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ClearQuickMeds">Clear</button>
+                                <span class="muted small">All active meds will be marked taken.</span>
+                            }
+                            else
+                            {
+                                <span class="muted small">Optional.</span>
+                            }
+                        </div>
                     }
                     <div class="mt-3 d-flex gap-2 align-items-center flex-wrap">
                         <button class="btn btn-primary" @onclick="QuickSaveAsync" disabled="@_quickSaving">@(_quickSaving ? "Saving..." : "Save today's check-in")</button>
@@ -148,7 +157,7 @@ else
                             <div class="fw-semibold">Today: @MoodLevel.Get(_todayEntry.Mood).Label</div>
                             <div class="meta-line">
                                 <span>@_todayEntry.MedIdsTaken.Count med(s) logged</span>
-                                @if (_todayEntry.TagIds.Count > 0) { <span> ·  @_todayEntry.TagIds.Count tag(s)</span> }
+                                @if (_todayEntry.TagIds.Count > 0) { <span> ? @_todayEntry.TagIds.Count tag(s)</span> }
                                 @if (!string.IsNullOrWhiteSpace(_todayEntry.Note)) { <span> ·  has note</span> }
                             </div>
                             @if (_todayEntry.TagIds.Count > 0)
@@ -222,7 +231,7 @@ else
                                 </div>
                             }
                         </div>
-                        <div class="muted small mt-2">Most common mood this year: <strong>@_mostCommonMood</strong> · Check-ins this month: <strong>@_checkinsThisMonth</strong></div>
+                        <div class="muted small mt-2">Most common mood this year: <strong>@_mostCommonMood</strong> ? Check-ins this month: <strong>@_checkinsThisMonth</strong></div>
                     }
                 </div>
                 <div class="card-soft">
@@ -274,6 +283,29 @@ else
                         }
                     </div>
                     <div class="muted small mt-2">Simple averages by weekday. No diagnoses.</div>
+                }
+            </div>
+
+            <div class="card-soft">
+                <h2 class="section-title">Med adherence by week</h2>
+                @if (_weeklyAdherence.Count == 0)
+                {
+                    <p class="muted mb-0">No adherence trend yet. Add active meds and log check-ins to see a simple weekly view.</p>
+                }
+                else
+                {
+                    <div class="trend-chart" aria-label="Weekly med adherence" style="height:160px;">
+                        @foreach (var w in _weeklyAdherence)
+                        {
+                            <div class="trend-col" title="@w.Label: @w.Percent.ToString("0")% (@w.Detail)">
+                                <div class="trend-bar-wrap">
+                                    <div class="trend-bar" style="height:@Math.Max(2, w.Percent).ToString("0")%; background:var(--brand);"></div>
+                                </div>
+                                <div class="trend-day">@w.Label</div>
+                            </div>
+                        }
+                    </div>
+                    <div class="muted small mt-2">Simple weekly percentage based on logged check-ins.</div>
                 }
             </div>
 
@@ -373,6 +405,7 @@ else
     private List<string> _topPositiveTags = new();
     private List<string> _topNegativeTags = new();
     private List<(string Day, double Avg, int Count)> _weekdayAverages = new();
+    private List<(string Label, double Percent, string Detail)> _weeklyAdherence = new();
 
     private bool _showOnboarding;
     private int _onboardingStep = 1;
@@ -500,6 +533,9 @@ else
         catch (Exception ex) { _modalError = ex.Message; }
         finally { _saving = false; }
     }
+
+    private void ToggleQuickMedsAll() => _quickAllMeds = !_quickAllMeds;
+    private void ClearQuickMeds() => _quickAllMeds = false;
 
     private async Task QuickSaveAsync()
     {
@@ -647,6 +683,31 @@ else
             foreach (var x in last30) { scheduled += activeIds.Count; taken += x.e.MedIdsTaken.Count(id => activeIds.Contains(id)); }
             if (scheduled == 0) { _adherence30d = null; _adherenceDetail = "No entries in last 30 days"; }
             else { _adherence30d = (double)taken / scheduled * 100.0; _adherenceDetail = $"{taken}/{scheduled} doses logged"; }
+        }
+
+        // Weekly adherence trend (last 6 weeks, simple)
+        _weeklyAdherence = new();
+        if (_activeMeds.Count > 0)
+        {
+            var activeIds = _activeMeds.Select(m => m.Id).ToHashSet();
+            for (int w = 5; w >= 0; w--)
+            {
+                var weekStart = today.AddDays(-(int)today.DayOfWeek - (w * 7));
+                var weekEnd = weekStart.AddDays(6);
+                if (weekStart > today) continue;
+                var effectiveEnd = weekEnd > today ? today : weekEnd;
+                var weekEntries = _allEntriesForInsights
+                    .Select(e => (ok: DateOnly.TryParse(e.EntryDate, out var d), d, e))
+                    .Where(x => x.ok && x.d >= weekStart && x.d <= effectiveEnd)
+                    .GroupBy(x => x.d).Select(g => g.Last()).ToList();
+                var scheduled = weekEntries.Count * activeIds.Count;
+                var taken = weekEntries.Sum(x => x.e.MedIdsTaken.Count(id => activeIds.Contains(id)));
+                if (scheduled > 0)
+                {
+                    var label = weekStart.ToString("MMM d");
+                    _weeklyAdherence.Add((label, (double)taken / scheduled * 100.0, $"{taken}/{scheduled}"));
+                }
+            }
         }
 
         // Tag patterns (simple counts, min threshold)

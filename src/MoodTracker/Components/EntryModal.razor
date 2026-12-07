@@ -5,6 +5,7 @@
 {
     <div class="modal-backdrop-custom" @onclick="TryClose" @onkeydown="HandleKeyDown" tabindex="-1">
         <div id="entry-modal-card" class="modal-card drawer-card" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title" @onclick:stopPropagation="true">
+            <div class="drawer-handle" aria-hidden="true"></div>
             <div class="modal-header-row">
                 <div>
                     <h2 id="entry-modal-title" class="section-title mb-0">@DateLabel</h2>
