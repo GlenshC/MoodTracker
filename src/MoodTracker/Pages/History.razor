@@ -118,12 +118,12 @@ else
     </div>
 
     <EntryModal Show="_modalOpen"
-                Date="_modalDate"
+                Date="@_modalDate"
                 Entry="_modalEntry"
                 ActiveMeds="_activeMeds"
                 AvailableTags="_tags.Where(t => t.Active).ToList()"
                 Busy="_saving"
-                Error="_modalError"
+                Error="@_modalError"
                 OnClose="CloseModal"
                 OnSave="SaveEntryAsync" />
 }

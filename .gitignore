@@ -11,3 +11,6 @@ Thumbs.db
 .vscode/
 **/appsettings.Development.json
 /output
+*.md
+!README.md
+/submission
